@@ -13,9 +13,7 @@ const FIREBASE_CONFIG = {
 const RECAPTCHA_ENTERPRISE_SITE_KEY = '6LcPjRYuAAAAAFkXkckUF7ftLo6uojngdCm0OtY7';
 const CANDIDATE_MODELS = [
   'gemini-2.5-flash',
-  'gemini-3.8-flash',
   'gemini-2.5-flash-lite',
-  'gemini-3.6-flash',
   'gemini-2.5-pro'
 ];
 let activeModelName = CANDIDATE_MODELS[0];
@@ -52,12 +50,16 @@ function normalizeContents(contents){
   return parts;
 }
 
-function normalizeGenerationConfig(config = {}){
+function normalizeGenerationConfig(config = {}, modelName = ''){
   const normalized = {
     ...config
   };
-  if(config.thinkingConfig){
+  delete normalized.preferredModels;
+  delete normalized.maxAttemptsPerModel;
+  if(config.thinkingConfig && !String(modelName).includes('flash-lite')){
     normalized.thinkingConfig = config.thinkingConfig;
+  } else {
+    delete normalized.thinkingConfig;
   }
   if(normalized.responseSchema){
     normalized.responseJsonSchema = convertSchemaTypes(normalized.responseSchema);
@@ -83,28 +85,32 @@ const firebaseAiLogicInitialization = (async()=>{
   const ai = getAI(app,{backend:new GoogleAIBackend()});
   const createModel=(modelName, generationConfig = {})=>getGenerativeModel(ai,{
     model:modelName || activeModelName,
-    generationConfig:normalizeGenerationConfig(generationConfig)
+    generationConfig:normalizeGenerationConfig(generationConfig, modelName || activeModelName)
   });
 
   const generateContent=async(contents,generationConfig = {})=>{
     const normalizedContents = normalizeContents(contents);
-    const modelsToTry = [activeModelName, ...CANDIDATE_MODELS.filter(m => m !== activeModelName)];
+    const preferred = Array.isArray(generationConfig?.preferredModels) && generationConfig.preferredModels.length
+      ? generationConfig.preferredModels
+      : null;
+    const maxAttempts = Math.max(1, parseInt(generationConfig?.maxAttemptsPerModel, 10) || 2);
+    const modelsToTry = preferred || [activeModelName, ...CANDIDATE_MODELS.filter(m => m !== activeModelName)];
     let lastError = null;
 
     for(const modelName of modelsToTry){
-      for(let attempt = 0; attempt < 2; attempt++){
+      for(let attempt = 0; attempt < maxAttempts; attempt++){
         try{
           const model = createModel(modelName, generationConfig);
           const result = await model.generateContent(normalizedContents);
           const text = String(result?.response?.text?.() || '').trim();
           if(!text) throw new Error('Gemini returned an empty response.');
-          activeModelName = modelName;
+          if(!preferred) activeModelName = modelName;
           return text;
         }catch(err){
           lastError = err;
           console.warn(`[Firebase AI] Model ${modelName} attempt ${attempt + 1} failed:`, err?.message || err);
-          if(attempt === 0 && isDemandOrTransientError(err)){
-            await new Promise(r => setTimeout(r, 600));
+          if(attempt + 1 < maxAttempts && isDemandOrTransientError(err)){
+            await new Promise(r => setTimeout(r, 400));
             continue;
           }
           break;

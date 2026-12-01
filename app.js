@@ -1274,7 +1274,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=76.0', '_blank');
+  window.open('formation-builder.html?v=77.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1551,7 +1551,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=76.0';
+      f.src = 'formation-builder.html?v=77.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3082,7 +3082,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=76.0';
+      frame.src = 'formation-builder.html?v=77.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5757,7 +5757,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=76.0', '_blank');
+  window.open('formation-builder.html?v=77.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -10030,14 +10030,14 @@ async function compressRosterPhotoForGemini(file) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Photo processing is unavailable in this browser.');
     let blob = null;
-    for (const maxDimension of [1400, 1100, 900]) {
+    for (const maxDimension of [1024, 860]) {
       const scale = Math.min(1, maxDimension / Math.max(width, height));
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-      blob = await canvasToJpegBlob(canvas, 0.72);
-      if (blob.size <= 800 * 1024) break;
+      blob = await canvasToJpegBlob(canvas, 0.68);
+      if (blob.size <= 350 * 1024) break;
     }
     if (!blob || blob.size > 2 * 1024 * 1024) throw new Error('This photo is still too large after compression. Try a closer crop or upload CSV.');
     return { mimeType: 'image/jpeg', data: await blobToBase64(blob) };
@@ -10068,34 +10068,49 @@ function parseGeminiJsonObject(responseText) {
 }
 
 async function requestRosterPhotoExtraction(prompt, image, schema, side) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const requestPrompt = attempt
-      ? `${prompt}\n\nIMPORTANT: Return a compact, valid JSON object with the "players" array. Only include names and numbers clearly visible in the image.`
-      : prompt;
-    if (attempt && side) setMatchOpponentRosterStatus(side, 'Retrying photo analysis…');
-    try {
-      const responseText = await callGeminiGenerateContent([{ parts: [{ text: requestPrompt }, { inlineData: { mimeType: image.mimeType, data: image.data } }] }], {
-        maxOutputTokens: attempt ? 3072 : 2048,
-        responseMimeType: 'application/json',
-        responseSchema: schema
-      });
-      return parseGeminiJsonObject(responseText);
-    } catch (error) {
-      const isIncompleteJson = error instanceof SyntaxError;
-      const isInterrupted = error?.name === 'AbortError' || /action aborted|request aborted|aborted/i.test(String(error.message || ''));
-      const isTransientFetch = /load failed|fetch|network/i.test(String(error.message || ''));
-      if (attempt === 0 && (isIncompleteJson || isInterrupted || isTransientFetch)) {
-        if (isInterrupted && side) setMatchOpponentRosterStatus(side, 'Photo analysis was interrupted. Retrying…');
-        else if (isTransientFetch && side) setMatchOpponentRosterStatus(side, 'Reconnecting to Gemini AI…');
-        await new Promise(resolve => setTimeout(resolve, 400));
-        continue;
-      }
-      if (isIncompleteJson) throw new Error('Gemini returned an incomplete roster list. Try a sharper, closer photo.');
-      if (isInterrupted) throw new Error('Gemini interrupted the photo request. Try a closer crop or upload CSV.');
-      throw error;
-    }
+  const startedAt = Date.now();
+  let ticker = null;
+  if (side) {
+    ticker = setInterval(() => {
+      const sec = Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
+      setMatchOpponentRosterStatus(side, `Reading names, numbers, and positions with Gemini AI… (${sec}s)`);
+    }, 1000);
   }
-  throw new Error('Gemini could not finish reading this photo.');
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const requestPrompt = attempt
+        ? `${prompt}\n\nIMPORTANT: Return a compact, valid JSON object with the "players" array. Only include names and numbers clearly visible in the image.`
+        : prompt;
+      if (attempt && side) setMatchOpponentRosterStatus(side, 'Retrying photo analysis…');
+      try {
+        const responseText = await callGeminiGenerateContent([{ parts: [{ text: requestPrompt }, { inlineData: { mimeType: image.mimeType, data: image.data } }] }], {
+          maxOutputTokens: attempt ? 3072 : 2500,
+          responseMimeType: 'application/json',
+          responseSchema: schema,
+          thinkingConfig: { thinkingBudget: 0 },
+          preferredModels: ['gemini-2.5-flash-lite', 'gemini-2.5-flash'],
+          maxAttemptsPerModel: 1
+        });
+        return parseGeminiJsonObject(responseText);
+      } catch (error) {
+        const isIncompleteJson = error instanceof SyntaxError;
+        const isInterrupted = error?.name === 'AbortError' || /action aborted|request aborted|aborted/i.test(String(error.message || ''));
+        const isTransientFetch = /load failed|fetch|network/i.test(String(error.message || ''));
+        if (attempt === 0 && (isIncompleteJson || isInterrupted || isTransientFetch)) {
+          if (isInterrupted && side) setMatchOpponentRosterStatus(side, 'Photo analysis was interrupted. Retrying…');
+          else if (isTransientFetch && side) setMatchOpponentRosterStatus(side, 'Reconnecting to Gemini AI…');
+          await new Promise(resolve => setTimeout(resolve, 300));
+          continue;
+        }
+        if (isIncompleteJson) throw new Error('Gemini returned an incomplete roster list. Try a sharper, closer photo.');
+        if (isInterrupted) throw new Error('Gemini interrupted the photo request. Try a closer crop or upload CSV.');
+        throw error;
+      }
+    }
+    throw new Error('Gemini could not finish reading this photo.');
+  } finally {
+    if (ticker) clearInterval(ticker);
+  }
 }
 
 async function handleMatchOpponentRosterCSV(side, input) {
@@ -13962,7 +13977,7 @@ async function deleteMatchEvent(eventId) {
     } catch (e) { }
 
     const teamId = payload.teamId || '';
-    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=76.0`, '_blank');
+    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=77.0`, '_blank');
   }
   window.openMatchFormationVisualizer = openMatchFormationVisualizer;
 
