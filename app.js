@@ -117,6 +117,12 @@ function getMatchScoreFromEvents(events) {
   };
 }
 
+function getMatchEventDisplaySide(event) {
+  const raw = event?.team === 'away' ? 'away' : 'home';
+  if (event?.type === 'own_goal') return raw === 'home' ? 'away' : 'home';
+  return raw;
+}
+
 function countMatchGoalsFromEvents(events) {
   return (Array.isArray(events) ? events : []).filter(event => event.type === 'goal' || event.type === 'own_goal').length;
 }
@@ -1268,7 +1274,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=75.0', '_blank');
+  window.open('formation-builder.html?v=76.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1545,7 +1551,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=75.0';
+      f.src = 'formation-builder.html?v=76.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3076,7 +3082,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=75.0';
+      frame.src = 'formation-builder.html?v=76.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5751,7 +5757,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=75.0', '_blank');
+  window.open('formation-builder.html?v=76.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -10547,6 +10553,91 @@ async function initCreateMatchView(presetTournId) {
 // ⏱️ MATCH CLOCK & TIMER HELPERS
 // ══════════════════════════════════════════════════════════════
 
+let _matchAudioCtx = null;
+let matchClockSoundEnabled = localStorage.getItem('ems_clock_sound') !== '0';
+const _defaultDocTitle = document.title;
+let _htWarnedKey = null;
+let _htExpiredKey = null;
+let _autoStoppedClockKey = null;
+
+function unlockMatchAudio() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!_matchAudioCtx) _matchAudioCtx = new AudioCtx();
+    if (_matchAudioCtx.state === 'suspended') {
+      _matchAudioCtx.resume().catch(() => { });
+    }
+    return _matchAudioCtx;
+  } catch (e) {
+    return null;
+  }
+}
+
+function playMatchClockAlert(kind) {
+  if (!matchClockSoundEnabled) return;
+  try {
+    const ctx = unlockMatchAudio();
+    if (!ctx) return;
+    const playTone = (freq, startOffset, dur, gainVal = 0.18, type = 'sine') => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(gainVal, ctx.currentTime + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + dur + 0.03);
+    };
+    if (kind === 'warning') {
+      playTone(660, 0, 0.22, 0.14, 'sine');
+    } else if (kind === 'ht-done') {
+      playTone(880, 0, 0.2, 0.22, 'triangle');
+      playTone(1046.5, 0.26, 0.35, 0.24, 'triangle');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    } else if (kind === 'half-end') {
+      playTone(784, 0, 0.25, 0.18, 'triangle');
+      if (navigator.vibrate) navigator.vibrate([180]);
+    }
+  } catch (e) { }
+}
+
+function toggleMatchClockSound() {
+  matchClockSoundEnabled = !matchClockSoundEnabled;
+  try { localStorage.setItem('ems_clock_sound', matchClockSoundEnabled ? '1' : '0'); } catch (e) { }
+  if (matchClockSoundEnabled) unlockMatchAudio();
+  updateMatchSheetClockOnly();
+}
+window.toggleMatchClockSound = toggleMatchClockSound;
+
+function getPeriodTargetStopSeconds(m) {
+  const mc = m?.matchClock;
+  if (!mc) return null;
+  const period = mc.period || '1H';
+  if (period === '1H') {
+    const extraMin = Math.max(0, parseInt(mc.stoppage1H, 10) || 0);
+    return 2700 + extraMin * 60;
+  }
+  if (period === '2H') {
+    const extraMin = Math.max(0, parseInt(mc.stoppage2H, 10) || 0);
+    return 5400 + extraMin * 60;
+  }
+  return null;
+}
+
+function getHalftimeRemainingSeconds(m) {
+  const mc = m?.matchClock;
+  if (!mc || mc.period !== 'HT' || !mc.halftimeStartedAt) return null;
+  const startMs = typeof mc.halftimeStartedAt === 'number' ? mc.halftimeStartedAt : new Date(mc.halftimeStartedAt).getTime();
+  if (!startMs || isNaN(startMs)) return null;
+  const totalSec = Math.max(60, parseInt(mc.halftimeDurationSeconds, 10) || 900);
+  const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+  return Math.max(0, totalSec - elapsed);
+}
+
 function getMatchElapsedSeconds(m) {
   if (!m) return 0;
   const mc = m.matchClock;
@@ -10558,7 +10649,12 @@ function getMatchElapsedSeconds(m) {
     const now = Date.now();
     const start = mc.startedAt ? (typeof mc.startedAt === 'number' ? mc.startedAt : new Date(mc.startedAt).getTime()) : now;
     const diffSec = Math.max(0, Math.floor((now - start) / 1000));
-    return Math.max(0, (mc.elapsedSeconds || 0) + diffSec);
+    const rawSec = Math.max(0, (mc.elapsedSeconds || 0) + diffSec);
+    const targetSec = getPeriodTargetStopSeconds(m);
+    if (targetSec != null && (mc.elapsedSeconds || 0) <= targetSec) {
+      return Math.min(rawSec, targetSec);
+    }
+    return rawSec;
   }
   return Math.max(0, mc.elapsedSeconds || 0);
 }
@@ -10576,13 +10672,23 @@ function formatMatchPeriodLabel(m) {
   const st = m.status || 'scheduled';
   if (st === 'scheduled') return 'SCHEDULED';
   if (st === 'final') return 'FULL TIME';
-  const p = m.matchClock?.period || '1H';
-  if (p === 'HT') return 'HALF TIME';
+  const mc = m.matchClock || {};
+  const p = mc.period || '1H';
+  if (p === 'HT') {
+    const rem = getHalftimeRemainingSeconds(m);
+    if (rem != null) {
+      return rem === 0 ? 'HALF TIME • 00:00 (READY)' : `HALF TIME • ${formatMatchClockDisplay(rem)}`;
+    }
+    return 'HALF TIME';
+  }
   if (p === 'FT') return 'FULL TIME';
-  const isPaused = m.matchClock?.status === 'paused';
-  if (isPaused) return `PAUSED (${p})`;
-  if (p === '1H') return '1ST HALF';
-  if (p === '2H') return '2ND HALF';
+  const extra1 = Math.max(0, parseInt(mc.stoppage1H, 10) || 0);
+  const extra2 = Math.max(0, parseInt(mc.stoppage2H, 10) || 0);
+  const extraTag = (p === '1H' && extra1 > 0) ? ` (+${extra1}')` : ((p === '2H' && extra2 > 0) ? ` (+${extra2}')` : '');
+  const isPaused = mc.status === 'paused';
+  if (isPaused) return `PAUSED (${p}${extraTag})`;
+  if (p === '1H') return `1ST HALF${extraTag}`;
+  if (p === '2H') return `2ND HALF${extraTag}`;
   if (p === 'ET') return 'EXTRA TIME';
   return p;
 }
@@ -10595,10 +10701,48 @@ function startGlobalMatchClockTicker() {
   }, 1000);
 }
 
+async function autoPauseAtPeriodLimit(m, targetSec) {
+  if (!m || !m.id || !m.matchClock) return;
+  const period = m.matchClock.period || '1H';
+  const key = `${m.id}_${period}_${targetSec}`;
+  if (_autoStoppedClockKey === key) return;
+  _autoStoppedClockKey = key;
+  const clockUpdates = {
+    ...m.matchClock,
+    status: 'paused',
+    startedAt: null,
+    elapsedSeconds: targetSec
+  };
+  m.matchClock = clockUpdates;
+  playMatchClockAlert('half-end');
+  updateMatchSheetClockOnly();
+  try {
+    await updateDoc(doc(db, 'matches', m.id), {
+      matchClock: clockUpdates,
+      updatedAt: new Date().toISOString()
+    });
+  } catch (e) {
+    console.warn('Could not auto-pause clock at period limit:', e);
+  }
+}
+
 function updateLiveClocksTick() {
   // 1. Update active match sheet if open
   if (curMatch && $('s-match-sheet')?.classList.contains('active')) {
+    const mc = curMatch.matchClock;
+    if (curMatch.status === 'live' && mc && mc.status === 'running') {
+      const targetSec = getPeriodTargetStopSeconds(curMatch);
+      if (targetSec != null && (mc.elapsedSeconds || 0) <= targetSec) {
+        const start = mc.startedAt ? (typeof mc.startedAt === 'number' ? mc.startedAt : new Date(mc.startedAt).getTime()) : Date.now();
+        const rawSec = (mc.elapsedSeconds || 0) + Math.max(0, Math.floor((Date.now() - start) / 1000));
+        if (rawSec >= targetSec) {
+          autoPauseAtPeriodLimit(curMatch, targetSec);
+        }
+      }
+    }
     updateMatchSheetClockOnly();
+  } else if (document.title !== _defaultDocTitle) {
+    document.title = _defaultDocTitle;
   }
   // 2. Update active Apple Sports live spectator scorecard if open
   if (curLiveMatch && $('s-live-match')?.classList.contains('active')) {
@@ -10646,11 +10790,41 @@ function updateMatchSheetClockOnly() {
   const qClock = $('ms-quick-note-clock');
   if (qClock) qClock.textContent = `${clockStr} (${periodStr})`;
 
+  const soundBtn = $('ms-ht-sound-btn');
+  if (soundBtn) {
+    soundBtn.textContent = matchClockSoundEnabled ? '🔊' : '🔇';
+    soundBtn.title = matchClockSoundEnabled ? 'Sound alerts ON (click to mute)' : 'Sound alerts MUTED (click to unmute)';
+  }
+
+  const htRem = period === 'HT' ? getHalftimeRemainingSeconds(m) : null;
+  if (period === 'HT' && htRem != null) {
+    const htKey = `${m.id}_${m.matchClock?.halftimeStartedAt}`;
+    if (htRem <= 60 && htRem > 0 && _htWarnedKey !== htKey) {
+      _htWarnedKey = htKey;
+      playMatchClockAlert('warning');
+    }
+    if (htRem === 0) {
+      if (_htExpiredKey !== htKey) {
+        _htExpiredKey = htKey;
+        playMatchClockAlert('ht-done');
+      }
+      if (document.title !== '⏰ HT OVER — Start 2nd Half') {
+        document.title = '⏰ HT OVER — Start 2nd Half';
+      }
+    } else if (document.title !== _defaultDocTitle) {
+      document.title = _defaultDocTitle;
+    }
+  } else if (document.title !== _defaultDocTitle) {
+    document.title = _defaultDocTitle;
+  }
+
   const pillEl = $('ms-timer-pill');
   if (pillEl) {
     let pillClass = 'sb-timer-pill';
     if (period === 'HT') {
       pillClass += ' halftime';
+      if (htRem === 0) pillClass += ' ht-expired';
+      else if (htRem != null && htRem <= 120) pillClass += ' ht-warning';
     } else if (isLive) {
       pillClass += isPaused ? ' paused' : (isRunning ? ' live' : '');
     } else if (isFinal) {
@@ -10662,6 +10836,7 @@ function updateMatchSheetClockOnly() {
   // 2. Action Buttons & Controls
   const btnLive = $('ms-btn-live');
   const actionClockToggle = $('ms-btn-clock-toggle');
+  const btnExtraTime = $('ms-btn-extra-time');
   const btnHalfTime = $('ms-btn-halftime');
   const btnSecondHalf = $('ms-btn-second-half');
   const btnFinal = $('ms-btn-final');
@@ -10681,6 +10856,7 @@ function updateMatchSheetClockOnly() {
 
   if (isNotStarted) {
     if (actionClockToggle) actionClockToggle.style.display = 'none';
+    if (btnExtraTime) btnExtraTime.style.display = 'none';
     if (btnHalfTime) btnHalfTime.style.display = 'none';
     if (btnSecondHalf) btnSecondHalf.style.display = 'none';
     if (btnFinal) btnFinal.style.display = 'none';
@@ -10690,11 +10866,15 @@ function updateMatchSheetClockOnly() {
 
   if (isFinal) {
     if (actionClockToggle) actionClockToggle.style.display = 'none';
+    if (btnExtraTime) btnExtraTime.style.display = 'none';
     if (btnHalfTime) {
       btnHalfTime.style.display = 'none';
       btnHalfTime.classList.remove('ht-alert-pulse');
     }
-    if (btnSecondHalf) btnSecondHalf.style.display = 'none';
+    if (btnSecondHalf) {
+      btnSecondHalf.style.display = 'none';
+      btnSecondHalf.classList.remove('ht-ready-pulse');
+    }
     if (btnFinal) {
       btnFinal.style.display = 'none';
       btnFinal.classList.remove('final-alert-pulse');
@@ -10709,11 +10889,15 @@ function updateMatchSheetClockOnly() {
   if (period === 'HT') {
     // HALF TIME: clock frozen at HT. Show Start 2nd Half button
     if (actionClockToggle) actionClockToggle.style.display = 'none';
+    if (btnExtraTime) btnExtraTime.style.display = 'none';
     if (btnHalfTime) {
       btnHalfTime.style.display = 'none';
       btnHalfTime.classList.remove('ht-alert-pulse');
     }
-    if (btnSecondHalf) btnSecondHalf.style.display = 'flex';
+    if (btnSecondHalf) {
+      btnSecondHalf.style.display = 'flex';
+      btnSecondHalf.classList.toggle('ht-ready-pulse', htRem === 0);
+    }
     if (btnFinal) {
       btnFinal.style.display = 'flex';
       btnFinal.classList.remove('final-alert-pulse');
@@ -10722,10 +10906,18 @@ function updateMatchSheetClockOnly() {
   } else if (period === '1H') {
     // FIRST HALF: Pause/Resume clock available.
     // When clock reaches 45:00+ (sec >= 2700), Half Time Stop button appears and pulses!
-    if (btnSecondHalf) btnSecondHalf.style.display = 'none';
+    if (btnSecondHalf) {
+      btnSecondHalf.style.display = 'none';
+      btnSecondHalf.classList.remove('ht-ready-pulse');
+    }
     if (actionClockToggle) {
       actionClockToggle.style.display = 'flex';
       actionClockToggle.textContent = isPaused ? '▶️ Resume Clock' : '⏸️ Pause Clock';
+    }
+    if (btnExtraTime) {
+      btnExtraTime.style.display = 'flex';
+      const ex1 = Math.max(0, parseInt(m.matchClock?.stoppage1H, 10) || 0);
+      btnExtraTime.textContent = ex1 > 0 ? `⏱️ +${ex1}' Extra` : '⏱️ + Extra Time';
     }
     if (btnHalfTime) {
       if (sec >= 2700) {
@@ -10748,10 +10940,18 @@ function updateMatchSheetClockOnly() {
       btnHalfTime.style.display = 'none';
       btnHalfTime.classList.remove('ht-alert-pulse');
     }
-    if (btnSecondHalf) btnSecondHalf.style.display = 'none';
+    if (btnSecondHalf) {
+      btnSecondHalf.style.display = 'none';
+      btnSecondHalf.classList.remove('ht-ready-pulse');
+    }
     if (actionClockToggle) {
       actionClockToggle.style.display = 'flex';
       actionClockToggle.textContent = isPaused ? '▶️ Resume Clock' : '⏸️ Pause Clock';
+    }
+    if (btnExtraTime) {
+      btnExtraTime.style.display = period === '2H' ? 'flex' : 'none';
+      const ex2 = Math.max(0, parseInt(m.matchClock?.stoppage2H, 10) || 0);
+      btnExtraTime.textContent = ex2 > 0 ? `⏱️ +${ex2}' Extra` : '⏱️ + Extra Time';
     }
     if (btnFinal) {
       btnFinal.style.display = 'flex';
@@ -11008,7 +11208,7 @@ function renderMatchScoreboardEvents() {
     const feed = $(`ms-${side}-events`);
     if (!feed) return;
     // Show only goals and cards in top scoreboard hero; assists and substitutions (changes) are excluded
-    const sideEvents = events.filter(event => event.team === side && (event.type === 'goal' || event.type === 'own_goal' || event.type === 'yellow' || event.type === 'red'));
+    const sideEvents = events.filter(event => getMatchEventDisplaySide(event) === side && (event.type === 'goal' || event.type === 'own_goal' || event.type === 'yellow' || event.type === 'red'));
     totalKeyEvents += sideEvents.length;
     if (!sideEvents.length) {
       feed.innerHTML = '';
@@ -12610,6 +12810,7 @@ function findMatchPlayer(pidOrName) {
 
 async function setMatchStatus(newStatus, skipFutureDateConfirm = false) {
   if (!curMatch) return;
+  unlockMatchAudio();
   try {
     const updates = {
       status: newStatus,
@@ -12660,31 +12861,45 @@ async function setMatchStatus(newStatus, skipFutureDateConfirm = false) {
 
 async function toggleMatchClockPause() {
   if (!curMatch) return;
+  unlockMatchAudio();
   const isRunning = curMatch.matchClock?.status === 'running';
   try {
     let clockUpdates;
     let statusUpdate = 'live';
+    const prevClock = curMatch.matchClock || {};
 
     if (isRunning) {
       // Currently running -> pause it
       const curSec = getMatchElapsedSeconds(curMatch);
       clockUpdates = {
+        ...prevClock,
         status: 'paused',
         startedAt: null,
         elapsedSeconds: curSec,
-        period: curMatch.matchClock?.period || '1H'
+        period: prevClock.period || '1H'
       };
     } else {
       // Currently paused or stopped -> resume it
-      const prevPeriod = curMatch.matchClock?.period || '1H';
+      const prevPeriod = prevClock.period || '1H';
       const isHT = prevPeriod === 'HT';
       const period = isHT ? '2H' : prevPeriod;
-      const prevElapsed = isHT ? Math.max(2700, curMatch.matchClock?.elapsedSeconds || 2700) : (curMatch.matchClock?.elapsedSeconds || 0);
+      const prevElapsed = isHT ? Math.max(2700, prevClock.elapsedSeconds || 2700) : (prevClock.elapsedSeconds || 0);
+      const targetSec = (period === '1H') ? (2700 + (Math.max(0, parseInt(prevClock.stoppage1H, 10) || 0) * 60))
+        : (period === '2H' ? (5400 + (Math.max(0, parseInt(prevClock.stoppage2H, 10) || 0) * 60)) : null);
+      if (!isHT && targetSec != null && prevElapsed >= targetSec) {
+        alert(`⏱️ ${period === '1H' ? '45:00' : '90:00'} limit reached. Add Extra Time in Clock Settings to continue.`);
+        openExtraTimeQuickModal();
+        return;
+      }
+      _autoStoppedClockKey = null;
       clockUpdates = {
+        ...prevClock,
         status: 'running',
         startedAt: Date.now(),
         elapsedSeconds: prevElapsed,
-        period: period
+        period: period,
+        halftimeStartedAt: null,
+        halftimeDurationSeconds: null
       };
     }
     const updates = {
@@ -12705,15 +12920,20 @@ async function toggleMatchClockPause() {
 
 async function setMatchHalfTime() {
   if (!curMatch) return;
+  unlockMatchAudio();
   try {
     const curSec = getMatchElapsedSeconds(curMatch);
     // At halftime, elapsed time should be frozen at current elapsed seconds, at least 2700s (45:00)
     const htSec = Math.max(2700, Math.floor(curSec));
+    const prevClock = curMatch.matchClock || {};
     const clockUpdates = {
+      ...prevClock,
       status: 'paused',
       startedAt: null,
       elapsedSeconds: htSec,
-      period: 'HT'
+      period: 'HT',
+      halftimeStartedAt: Date.now(),
+      halftimeDurationSeconds: 900
     };
     const updates = {
       matchClock: clockUpdates,
@@ -12733,14 +12953,21 @@ async function setMatchHalfTime() {
 
 async function startMatchSecondHalf() {
   if (!curMatch) return;
+  unlockMatchAudio();
   try {
-    // 2nd half begins at 45:00 (2700s) or current HT elapsed time
-    const startSec = Math.max(2700, curMatch.matchClock?.elapsedSeconds || 2700);
+    // 2nd half begins at 45:00 (2700s)
+    const prevClock = curMatch.matchClock || {};
+    const startSec = Math.max(2700, prevClock.elapsedSeconds || 2700);
+    _autoStoppedClockKey = null;
+    if (document.title !== _defaultDocTitle) document.title = _defaultDocTitle;
     const clockUpdates = {
+      ...prevClock,
       status: 'running',
       startedAt: Date.now(),
       elapsedSeconds: startSec,
-      period: '2H'
+      period: '2H',
+      halftimeStartedAt: null,
+      halftimeDurationSeconds: null
     };
     const updates = {
       matchClock: clockUpdates,
@@ -12770,9 +12997,21 @@ function openAdjustMatchClockModal() {
   const sInp = $('amc-seconds'); if (sInp) sInp.value = s;
   const pSel = $('amc-period'); if (pSel) pSel.value = curMatch.matchClock?.period || '1H';
   const stSel = $('amc-status'); if (stSel) stSel.value = curMatch.matchClock?.status || (curMatch.status === 'live' ? 'running' : 'stopped');
+  const ex1Inp = $('amc-stoppage-1h'); if (ex1Inp) ex1Inp.value = Math.max(0, parseInt(curMatch.matchClock?.stoppage1H, 10) || 0);
+  const ex2Inp = $('amc-stoppage-2h'); if (ex2Inp) ex2Inp.value = Math.max(0, parseInt(curMatch.matchClock?.stoppage2H, 10) || 0);
   const errEl = $('amc-err'); if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
   openM('m-adjust-match-clock');
 }
+
+function openExtraTimeQuickModal() {
+  openAdjustMatchClockModal();
+  const period = curMatch?.matchClock?.period || '1H';
+  const targetInp = period === '2H' ? $('amc-stoppage-2h') : $('amc-stoppage-1h');
+  if (targetInp) {
+    setTimeout(() => { targetInp.focus(); targetInp.select(); }, 80);
+  }
+}
+window.openExtraTimeQuickModal = openExtraTimeQuickModal;
 
 function quickSetClock(min, sec, period, status) {
   const mInp = $('amc-minutes'); if (mInp) mInp.value = min;
@@ -12791,10 +13030,13 @@ function adjustClockMinutes(delta) {
 
 async function saveMatchClockAdjust() {
   if (!curMatch) return;
+  unlockMatchAudio();
   const mInp = $('amc-minutes');
   const sInp = $('amc-seconds');
   const pSel = $('amc-period');
   const stSel = $('amc-status');
+  const ex1Inp = $('amc-stoppage-1h');
+  const ex2Inp = $('amc-stoppage-2h');
   const errEl = $('amc-err');
 
   const min = Math.max(0, parseInt(mInp?.value || '0', 10) || 0);
@@ -12802,16 +13044,25 @@ async function saveMatchClockAdjust() {
   const totalSec = min * 60 + sec;
   const period = pSel?.value || '1H';
   const clockStatus = stSel?.value || 'running';
+  const stoppage1H = Math.max(0, parseInt(ex1Inp?.value || '0', 10) || 0);
+  const stoppage2H = Math.max(0, parseInt(ex2Inp?.value || '0', 10) || 0);
 
   let matchStatus = curMatch.status || 'scheduled';
   if (clockStatus === 'running' && matchStatus === 'scheduled') matchStatus = 'live';
   if (clockStatus === 'stopped' && period === 'FT') matchStatus = 'final';
 
+  _autoStoppedClockKey = null;
+  const prevClock = curMatch.matchClock || {};
   const clockUpdates = {
+    ...prevClock,
     status: clockStatus,
     startedAt: clockStatus === 'running' ? Date.now() : null,
     elapsedSeconds: totalSec,
-    period: period
+    period: period,
+    stoppage1H,
+    stoppage2H,
+    halftimeStartedAt: period === 'HT' ? (prevClock.halftimeStartedAt || Date.now()) : null,
+    halftimeDurationSeconds: period === 'HT' ? (prevClock.halftimeDurationSeconds || 900) : null
   };
 
   try {
@@ -13711,7 +13962,7 @@ async function deleteMatchEvent(eventId) {
     } catch (e) { }
 
     const teamId = payload.teamId || '';
-    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=75.0`, '_blank');
+    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=76.0`, '_blank');
   }
   window.openMatchFormationVisualizer = openMatchFormationVisualizer;
 
@@ -14036,8 +14287,8 @@ async function deleteMatchEvent(eventId) {
     const hScorersList = $('as-home-scorers-list');
     const aScorersList = $('as-away-scorers-list');
 
-    const homeKeyEvents = (m.events || []).filter(e => (e.team === 'home' || !e.team) && (e.type === 'goal' || e.type === 'own_goal' || e.type === 'yellow' || e.type === 'red'));
-    const awayKeyEvents = (m.events || []).filter(e => e.team === 'away' && (e.type === 'goal' || e.type === 'own_goal' || e.type === 'yellow' || e.type === 'red'));
+    const homeKeyEvents = (m.events || []).filter(e => getMatchEventDisplaySide(e) === 'home' && (e.type === 'goal' || e.type === 'own_goal' || e.type === 'yellow' || e.type === 'red'));
+    const awayKeyEvents = (m.events || []).filter(e => getMatchEventDisplaySide(e) === 'away' && (e.type === 'goal' || e.type === 'own_goal' || e.type === 'yellow' || e.type === 'red'));
 
     if (homeKeyEvents.length || awayKeyEvents.length) {
       if (scorersWrap) scorersWrap.style.display = 'grid';
@@ -14162,8 +14413,8 @@ async function deleteMatchEvent(eventId) {
     const homeBadge = matchSideIcon(m.home, hTeam);
     const awayBadge = matchSideIcon(m.away, aTeam);
 
-    const homeEvents = events.filter(e => e.team === 'home' || !e.team);
-    const awayEvents = events.filter(e => e.team === 'away');
+    const homeEvents = events.filter(e => getMatchEventDisplaySide(e) === 'home');
+    const awayEvents = events.filter(e => getMatchEventDisplaySide(e) === 'away');
 
     const isAdmin = (sessionStorage.getItem('fhq_session_active') === '1' || !!curUser);
 
