@@ -1312,7 +1312,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=81.0', '_blank');
+  window.open('formation-builder.html?v=82.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1589,7 +1589,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=81.0';
+      f.src = 'formation-builder.html?v=82.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3120,7 +3120,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=81.0';
+      frame.src = 'formation-builder.html?v=82.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5753,6 +5753,18 @@ function buildMatchFormationSyncPayload(side, matchObj) {
   };
 
   if (!starters.some(Boolean)) {
+    if (teamObj && (teamObj.squad || (teamObj.players && teamObj.players.length))) {
+      const teamPayload = buildFormationSyncPayload(teamObj);
+      if (teamPayload && (teamPayload.starters?.some(Boolean) || teamPayload.players?.length)) {
+        return Object.assign({}, teamPayload, {
+          source: `Live Match: ${teamName} (${teamPayload.formation || formationKey})`,
+          teamId: teamId || targetSide,
+          teamName: teamName,
+          matchId: m.id,
+          matchSide: targetSide
+        });
+      }
+    }
     const teamPlayers = teamId ? (allPlayersCache || []).filter(p => p.teamId === teamId) : [];
     if (teamPlayers.length) {
       payload.players = teamPlayers.map(p => {
@@ -5795,7 +5807,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=81.0', '_blank');
+  window.open('formation-builder.html?v=82.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -12352,14 +12364,7 @@ function openOfficialMatchSheet() {
   const statusText = m.status === 'final' ? 'FULL TIME' : (m.status === 'live' ? 'LIVE / IN PROGRESS' : 'SCHEDULED');
   const matchTitle = `${home.name || 'Home'} vs ${away.name || 'Away'}`;
 
-  const w = window.open('', '_blank');
-  if (!w) {
-    alert('Please allow pop-ups to view the Official Match Sheet.');
-    return;
-  }
-
-  w.document.open();
-  w.document.write(`<!DOCTYPE html>
+  const sheetHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -12369,9 +12374,6 @@ function openOfficialMatchSheet() {
     @page { size: A4; margin: 12mm; }
     * { box-sizing: border-box; }
     body { font-family: 'Inter', -apple-system, sans-serif; color: #111827; background: #f3f4f6; margin: 0; padding: 18px; font-size: 10pt; line-height: 1.4; }
-    .toolbar { max-width: 920px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
-    .toolbar button { padding: 8px 16px; border-radius: 6px; border: 1px solid #1a5c1a; background: #1a5c1a; color: #fff; font-weight: 700; cursor: pointer; font-size: 12px; }
-    .toolbar button.sec { background: #fff; color: #111827; border-color: #d1d5db; }
     .sheet { max-width: 920px; margin: 0 auto; background: #fff; padding: 22px 26px; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
     .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1a5c1a; padding-bottom: 10px; margin-bottom: 14px; gap: 12px; }
     .hdr-title { font-family: 'Bebas Neue', sans-serif; font-size: 24pt; letter-spacing: 1px; color: #1a5c1a; line-height: 1; }
@@ -12402,17 +12404,12 @@ function openOfficialMatchSheet() {
     .sig-box { border: 1px dashed #cbd5e1; border-radius: 6px; padding: 10px; min-height: 54px; font-size: 8pt; color: #6b7280; }
     @media print {
       body { background: #fff; padding: 0; }
-      .toolbar { display: none; }
       .sheet { border: none; box-shadow: none; padding: 0; max-width: 100%; }
     }
     @media (max-width: 720px) { .lineups-grid, .signoff { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <button class="sec" onclick="window.close()">Close</button>
-    <button onclick="window.print()">🖨️ Print / Save PDF</button>
-  </div>
   <div class="sheet">
     <div class="hdr">
       <div>
@@ -12454,11 +12451,45 @@ function openOfficialMatchSheet() {
     </div>
   </div>
 </body>
-</html>`);
-  w.document.close();
-  try { w.focus(); } catch (e) { }
+</html>`;
+
+  window._lastOfficialMatchSheetHtml = sheetHtml;
+  const frame = $('oms-frame');
+  if (frame) {
+    frame.srcdoc = sheetHtml;
+    openM('m-official-match-sheet');
+    return;
+  }
+  openOfficialMatchSheetNewTab();
 }
+
+function printOfficialMatchSheet() {
+  const frame = $('oms-frame');
+  if (frame && frame.contentWindow) {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+      return;
+    } catch (e) { }
+  }
+  window.print();
+}
+
+function openOfficialMatchSheetNewTab() {
+  const html = window._lastOfficialMatchSheetHtml || '';
+  if (!html) return;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const w = window.open(url, '_blank');
+  if (w) {
+    try { w.focus(); } catch (e) { }
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 window.openOfficialMatchSheet = openOfficialMatchSheet;
+window.printOfficialMatchSheet = printOfficialMatchSheet;
+window.openOfficialMatchSheetNewTab = openOfficialMatchSheetNewTab;
 
 function shareMatchReportWhatsApp() {
   if (!curMatch) return;
@@ -14275,7 +14306,10 @@ function openMatchFormationVisualizer(side) {
   } catch (e) { }
 
   const teamId = payload.teamId || '';
-  window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=81.0`, '_blank');
+  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=82.0`, '_blank');
+  if (w) {
+    try { w.focus(); } catch (e) { }
+  }
 }
 window.openMatchFormationVisualizer = openMatchFormationVisualizer;
 
