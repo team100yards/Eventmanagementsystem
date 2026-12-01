@@ -16,11 +16,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
   <style>.screen{display:none;}.screen.active{display:flex;}</style>
-  <link rel="stylesheet" href="style.css?v=94.0">
+  <link rel="stylesheet" href="style.css?v=95.0">
   <link rel="stylesheet" href="cms-tokens.css">
-  <link rel="stylesheet" href="cms-nav.css?v=94.0">
+  <link rel="stylesheet" href="cms-nav.css?v=95.0">
   <script>
-    window.APP_BUILD_VERSION = '94.0';
+    window.APP_BUILD_VERSION = '95.0';
     (function () {
       // Reset stale browser & data caches on every launch/refresh (keeps active login & sound preference)
       try {
@@ -817,7 +817,7 @@
       <!-- ══ 4. GEMINI AI API KEY ══ -->
       <div class="adm-settings" id="set-gemini-card">
         <h3>✨ Gemini AI (Free Google AI Studio API Key)</h3>
-        <p class="desc">Save your free Google AI Studio API key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>) in this browser for Roster Photo reading and Match Report generation.</p>
+        <p class="desc">Save your free Google AI Studio API key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>) in Firebase Cloud so it works across all devices and browsers for Roster Photo reading and Match Report generation.</p>
         <div class="adm-settings-grid">
           <div class="field" style="grid-column:1 / -1;">
             <label for="set-gemini-api-key">Google AI Studio API Key</label>
@@ -2387,7 +2387,7 @@
       <p id="gemini-api-key-status" role="status"
         style="font-size:13px;line-height:1.5;color:var(--mt);text-align:left;margin:10px 0;"></p>
       <div class="field" style="text-align:left;margin:12px 0 6px;">
-        <label for="gemini-api-key-input">Optional Free Google AI Studio API Key <small style="color:var(--mt);font-weight:400;">(saved only in this browser)</small></label>
+        <label for="gemini-api-key-input">Optional Free Google AI Studio API Key <small style="color:var(--mt);font-weight:400;">(saved in Firebase for all devices)</small></label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="password" id="gemini-api-key-input" placeholder="AIza..." style="flex:1;">
           <button type="button" class="mok" onclick="saveFreeGeminiApiKey()" style="padding:8px 14px;">Save</button>
@@ -2790,7 +2790,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
-  <script src="cms-auth.js?v=94.0"></script>
+  <script src="cms-auth.js?v=95.0"></script>
   <script>
     window.firebaseAiLogicLoadState = 'loading';
     window.firebaseAiLogicReady = new Promise((resolve, reject) => {
@@ -2805,10 +2805,10 @@
     });
     window.firebaseAiLogicReady.catch(() => { });
   </script>
-  <script src="app.js?v=94.0"></script>
-  <script src="cms-nav.js?v=94.0"></script>
+  <script src="app.js?v=95.0"></script>
+  <script src="cms-nav.js?v=95.0"></script>
   <script type="module">
-    import('./firebase-ai-logic.js?v=94.0').catch(error => {
+    import('./firebase-ai-logic.js?v=95.0').catch(error => {
       window.rejectFirebaseAiLogicModule?.(error instanceof Error ? error : new Error(String(error || 'Firebase AI Logic module import failed.')));
     });
   </script>

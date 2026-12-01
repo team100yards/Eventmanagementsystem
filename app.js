@@ -2143,6 +2143,7 @@ function goSettings() {
   const err = $('set-branderr');
   if (err) err.style.display = 'none';
   renderSettingsGeminiKey();
+  loadGeminiApiKeyFromFirebase(true);
   renderSettingsProfile();
   ss('s-settings');
 }
@@ -9988,81 +9989,194 @@ function explainRosterPhotoError(error) {
   return `${message || 'Gemini could not read the photo.'} You can still create the match with a roster CSV or by typing the names below.`;
 }
 
-function openGeminiSettings() {
-  const status = $('gemini-api-key-status');
+let geminiCloudApiKey = (function () {
+  try { return (localStorage.getItem('ems_gemini_api_key') || '').trim(); } catch (e) { return ''; }
+})();
+let geminiKeyLoadPromise = null;
+
+function getSavedGeminiApiKey() {
+  if (geminiCloudApiKey) return geminiCloudApiKey;
+  try { return (localStorage.getItem('ems_gemini_api_key') || '').trim(); } catch (e) { return ''; }
+}
+
+function applyGeminiStatusUi() {
+  const savedKey = getSavedGeminiApiKey();
+
   const inp = $('gemini-api-key-input');
-  const savedKey = (localStorage.getItem('ems_gemini_api_key') || '').trim();
+  const status = $('gemini-api-key-status');
   if (inp) inp.value = savedKey;
   if (status) {
     if (savedKey) {
       status.style.color = '#1a5c1a';
-      status.textContent = 'Using your saved free Google AI Studio API key directly from this browser.';
+      status.textContent = '✅ Free Google AI Studio API key is saved in Firebase Cloud (synced across all devices).';
     } else if (!appCheck) {
       status.style.color = 'var(--red)';
-      status.textContent = 'Firebase App Check needs its reCAPTCHA Enterprise site key in app.js, or you can paste a free Google AI Studio API key below.';
+      status.textContent = 'Firebase App Check needs its reCAPTCHA Enterprise site key in app.js, or you can save a free Google AI Studio API key below (syncs via Firebase).';
     } else if (window.firebaseAiLogicLoadState === 'error') {
       status.style.color = 'var(--red)';
       status.textContent = describeFirebaseAiLoadFailure(window.firebaseAiLogicLoadError);
     } else if (window.firebaseAiLogicLoadState !== 'ready') {
       status.style.color = 'var(--mt)';
-      status.textContent = 'Firebase AI Logic is still loading. You can also paste a free Google AI Studio API key below.';
+      status.textContent = 'Firebase AI Logic is still loading. You can also save a free Google AI Studio API key below (syncs via Firebase).';
     } else {
       status.style.color = '#1a5c1a';
-      status.textContent = 'App Check is active (Firebase AI Logic). You can also optionally save a free Google AI Studio API key below.';
+      status.textContent = 'App Check is active (Firebase AI Logic). You can also optionally save a free Google AI Studio API key below (syncs via Firebase).';
     }
   }
-  openM('m-gemini-settings');
+
+  renderSettingsGeminiKey();
 }
 
-function saveFreeGeminiApiKey() {
-  const val = String($('gemini-api-key-input')?.value || '').trim();
-  if (!val) {
-    alert('Please paste a valid Google AI Studio API key (starts with AIza...) or click Clear.');
+async function loadGeminiApiKeyFromFirebase(forceRefresh = false) {
+  if (geminiKeyLoadPromise && !forceRefresh) return geminiKeyLoadPromise;
+  geminiKeyLoadPromise = (async () => {
+    let localKey = '';
+    try { localKey = (localStorage.getItem('ems_gemini_api_key') || '').trim(); } catch (e) { }
+    if (typeof db === 'undefined' || !db) return getSavedGeminiApiKey();
+    try {
+      const snap = await db.collection('settings').doc('ai_config').get();
+      if (snap.exists) {
+        const data = snap.data() || {};
+        const cloudKey = String(data.apiKey || '').trim();
+        if (cloudKey) {
+          geminiCloudApiKey = cloudKey;
+          try { localStorage.setItem('ems_gemini_api_key', cloudKey); } catch (e) { }
+        } else if (Object.prototype.hasOwnProperty.call(data, 'apiKey')) {
+          geminiCloudApiKey = '';
+          try { localStorage.removeItem('ems_gemini_api_key'); } catch (e) { }
+        }
+        applyGeminiStatusUi();
+        return geminiCloudApiKey;
+      } else if (localKey) {
+        // First-time migration of existing browser key to Firebase Cloud
+        geminiCloudApiKey = localKey;
+        await db.collection('settings').doc('ai_config').set({
+          apiKey: localKey,
+          updatedAt: new Date().toISOString()
+        }, { merge: true }).catch(() => { });
+        applyGeminiStatusUi();
+        return geminiCloudApiKey;
+      }
+    } catch (e) {
+      console.warn('Could not load Gemini API key from Firebase:', e);
+    }
+    return getSavedGeminiApiKey();
+  })();
+  try {
+    return await geminiKeyLoadPromise;
+  } finally {
+    geminiKeyLoadPromise = null;
+  }
+}
+
+async function validateGoogleAiStudioKey(val) {
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(val));
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const msg = errData?.error?.message || `HTTP ${res.status}`;
+      return { ok: false, error: msg };
+    }
+    return { ok: true };
+  } catch (e) {
+    // Allow saving if offline / temporary network check issue
+    return { ok: true, warning: e?.message || 'Offline check skipped' };
+  }
+}
+
+async function persistGeminiApiKey(val, statusElId) {
+  const key = String(val || '').trim();
+  if (!key) {
+    alert('Please paste your Google AI Studio API key (starts with AIza...) or click Clear.');
     return;
   }
-  try { localStorage.setItem('ems_gemini_api_key', val); } catch (e) { }
-  openGeminiSettings();
+  const statusEl = $(statusElId);
+  if (statusEl) {
+    statusEl.style.color = 'var(--mt)';
+    statusEl.textContent = '⏳ Verifying key with Google AI Studio & saving to Firebase…';
+  }
+  const check = await validateGoogleAiStudioKey(key);
+  if (!check.ok) {
+    if (statusEl) {
+      statusEl.style.color = 'var(--red)';
+      statusEl.textContent = `❌ Invalid Google AI Studio API key: ${check.error}`;
+    }
+    alert(`Invalid Google AI Studio API key: ${check.error}`);
+    return;
+  }
+
+  geminiCloudApiKey = key;
+  try { localStorage.setItem('ems_gemini_api_key', key); } catch (e) { }
+
+  try {
+    await db.collection('settings').doc('ai_config').set({
+      apiKey: key,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+    applyGeminiStatusUi();
+  } catch (e) {
+    console.warn('Could not save Gemini API key to Firebase:', e);
+    if (statusEl) {
+      statusEl.style.color = 'var(--red)';
+      statusEl.textContent = `Saved locally, but Firebase sync failed: ${e.message || e}`;
+    }
+    alert('Could not save API key to Firebase: ' + (e.message || e));
+  }
+}
+
+async function clearGeminiApiKeyPersisted() {
+  geminiCloudApiKey = '';
+  try { localStorage.removeItem('ems_gemini_api_key'); } catch (e) { }
+  try {
+    await db.collection('settings').doc('ai_config').set({
+      apiKey: '',
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+  } catch (e) {
+    console.warn('Could not clear Gemini API key in Firebase:', e);
+  }
+  applyGeminiStatusUi();
+}
+
+function openGeminiSettings() {
+  applyGeminiStatusUi();
+  openM('m-gemini-settings');
+  loadGeminiApiKeyFromFirebase(true);
+}
+
+async function saveFreeGeminiApiKey() {
+  await persistGeminiApiKey($('gemini-api-key-input')?.value, 'gemini-api-key-status');
 }
 window.saveFreeGeminiApiKey = saveFreeGeminiApiKey;
 
-function clearFreeGeminiApiKey() {
-  try { localStorage.removeItem('ems_gemini_api_key'); } catch (e) { }
-  const inp = $('gemini-api-key-input');
-  if (inp) inp.value = '';
-  openGeminiSettings();
+async function clearFreeGeminiApiKey() {
+  await clearGeminiApiKeyPersisted();
 }
 window.clearFreeGeminiApiKey = clearFreeGeminiApiKey;
 
 function renderSettingsGeminiKey() {
   const inp = $('set-gemini-api-key');
   const st = $('set-gemini-key-status');
-  const saved = (localStorage.getItem('ems_gemini_api_key') || '').trim();
+  const saved = getSavedGeminiApiKey();
   if (inp) inp.value = saved;
   if (st) {
     if (saved) {
       st.style.color = '#1a5c1a';
-      st.textContent = '✅ Free Google AI Studio API key is saved in this browser.';
+      st.textContent = '✅ Free Google AI Studio API key is saved in Firebase Cloud (synced across all devices).';
     } else {
       st.style.color = 'var(--mt)';
-      st.textContent = 'No custom API key saved. Using Firebase AI Logic default.';
+      st.textContent = 'No Google AI Studio API key saved in Firebase yet. Paste your key above and click Save Key.';
     }
   }
 }
 
-function saveFreeGeminiApiKeyFromSettings() {
-  const val = String($('set-gemini-api-key')?.value || '').trim();
-  if (!val) {
-    alert('Please paste your Google AI Studio API key (starts with AIza...) or click Clear.');
-    return;
-  }
-  try { localStorage.setItem('ems_gemini_api_key', val); } catch (e) { }
-  renderSettingsGeminiKey();
+async function saveFreeGeminiApiKeyFromSettings() {
+  await persistGeminiApiKey($('set-gemini-api-key')?.value, 'set-gemini-key-status');
 }
 window.saveFreeGeminiApiKeyFromSettings = saveFreeGeminiApiKeyFromSettings;
 
-function clearFreeGeminiApiKeyFromSettings() {
-  try { localStorage.removeItem('ems_gemini_api_key'); } catch (e) { }
-  renderSettingsGeminiKey();
+async function clearFreeGeminiApiKeyFromSettings() {
+  await clearGeminiApiKeyPersisted();
 }
 window.clearFreeGeminiApiKeyFromSettings = clearFreeGeminiApiKeyFromSettings;
 
@@ -10123,7 +10237,8 @@ async function callDirectGoogleAiStudio(apiKey, contents, generationConfig = {})
 }
 
 async function callGeminiGenerateContent(contents, generationConfig) {
-  const directKey = (localStorage.getItem('ems_gemini_api_key') || '').trim();
+  let directKey = getSavedGeminiApiKey();
+  if (!directKey) directKey = await loadGeminiApiKeyFromFirebase();
   if (directKey) {
     try {
       return await callDirectGoogleAiStudio(directKey, contents, generationConfig);
@@ -10132,20 +10247,21 @@ async function callGeminiGenerateContent(contents, generationConfig) {
       console.warn('Direct Google AI Studio key failed, falling back to Firebase AI Logic:', directErr);
     }
   }
-  if (!appCheck) throw new Error('Firebase App Check is not configured. Save a free Google AI Studio API key in Gemini Settings or configure App Check.');
+  if (!appCheck) throw new Error('Firebase App Check is not configured. Save a free Google AI Studio API key in App Settings.');
   if (!window.firebaseAiLogicReady) throw new Error('Firebase AI Logic has not started loading. Reload the app from its Firebase Hosting address and try again.');
   const generateContent = await window.firebaseAiLogicReady;
   return generateContent(contents, generationConfig);
 }
 
 async function callGeminiGenerateContentStream(contents, generationConfig, onText) {
-  const directKey = (localStorage.getItem('ems_gemini_api_key') || '').trim();
+  let directKey = getSavedGeminiApiKey();
+  if (!directKey) directKey = await loadGeminiApiKeyFromFirebase();
   if (directKey) {
     const text = await callDirectGoogleAiStudio(directKey, contents, generationConfig);
     if (typeof onText === 'function') onText(text);
     return text;
   }
-  if (!appCheck) throw new Error('Firebase App Check is not configured. Save a free Google AI Studio API key in Gemini Settings or configure App Check.');
+  if (!appCheck) throw new Error('Firebase App Check is not configured. Save a free Google AI Studio API key in App Settings.');
   if (!window.firebaseAiLogicReady) throw new Error('Firebase AI Logic has not started loading. Reload the app from its Firebase Hosting address and try again.');
   const generateContent = await window.firebaseAiLogicReady;
   if (typeof generateContent.stream === 'function') return generateContent.stream(contents, generationConfig, onText);
@@ -10322,7 +10438,8 @@ async function handleMatchOpponentRosterImage(side, input) {
   if (!file) return;
   cmOpponentRosterBusy[side] = true;
   try {
-    const hasDirectKey = !!(localStorage.getItem('ems_gemini_api_key') || '').trim();
+    let hasDirectKey = !!getSavedGeminiApiKey();
+    if (!hasDirectKey) hasDirectKey = !!(await loadGeminiApiKeyFromFirebase());
     if (!hasDirectKey && !appCheck) {
       setMatchOpponentRosterStatus(side, 'Gemini photo reading needs a Google AI Studio API key in App Settings (or Firebase App Check). You can still import a roster CSV or type the names below.');
       return;
@@ -12080,7 +12197,8 @@ window.renderMatchStatsGallery = renderMatchStatsGallery;
 
 async function generateMatchReport() {
   if (!curMatch || matchReportGenerationBusy) return;
-  const hasDirectKey = !!(localStorage.getItem('ems_gemini_api_key') || '').trim();
+  let hasDirectKey = !!getSavedGeminiApiKey();
+  if (!hasDirectKey) hasDirectKey = !!(await loadGeminiApiKeyFromFirebase());
   if (!hasDirectKey && !appCheck) {
     const status = $('ms-report-status');
     if (status) status.textContent = 'Save a free Google AI Studio API key (🔑 API Key) or configure Firebase App Check before generating reports.';
@@ -15822,6 +15940,7 @@ applyAdmName();
 applyHeroShowcaseImage();
 loadBrandingFS();
 loadAdminCreds();
+loadGeminiApiKeyFromFirebase();
 resetLoginForm();
 
 window.addEventListener('beforeunload', (e) => {
