@@ -1312,7 +1312,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=78.0', '_blank');
+  window.open('formation-builder.html?v=79.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1589,7 +1589,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=78.0';
+      f.src = 'formation-builder.html?v=79.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3120,7 +3120,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=78.0';
+      frame.src = 'formation-builder.html?v=79.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5795,7 +5795,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=78.0', '_blank');
+  window.open('formation-builder.html?v=79.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -13776,6 +13776,14 @@ async function deleteMatchEvent(eventId) {
     const dateEl = $('emd-date'); if (dateEl) dateEl.value = curMatch.date || '';
     const timeEl = $('emd-time'); if (timeEl) timeEl.value = curMatch.time || '';
     const statusEl = $('emd-status'); if (statusEl) statusEl.value = curMatch.status || 'scheduled';
+    const tournEl = $('emd-tournament');
+    if (tournEl) {
+      const sortedTourns = [...(tournaments || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+      tournEl.innerHTML = '<option value="">🏆 Standalone Match (No Tournament)</option>' + sortedTourns.map(t =>
+        `<option value="${esc(t.id)}">🏆 ${esc(t.name || 'Unnamed Tournament')}${t.season ? ' (' + esc(t.season) + ')' : ''}</option>`
+      ).join('');
+      tournEl.value = curMatch.tournamentId || '';
+    }
 
     const hLbl = $('emd-home-lbl'); if (hLbl) hLbl.textContent = `${curMatch.home?.name || 'Home'} Score`;
     const aLbl = $('emd-away-lbl'); if (aLbl) aLbl.textContent = `${curMatch.away?.name || 'Away'} Score`;
@@ -13793,6 +13801,7 @@ async function deleteMatchEvent(eventId) {
     const date = $('emd-date')?.value || curMatch.date;
     const time = $('emd-time')?.value || '';
     const status = $('emd-status')?.value || curMatch.status;
+    const tournamentId = String($('emd-tournament')?.value || '').trim() || null;
     const hScore = parseInt($('emd-home-score')?.value) || 0;
     const aScore = parseInt($('emd-away-score')?.value) || 0;
 
@@ -13800,6 +13809,7 @@ async function deleteMatchEvent(eventId) {
       date: date,
       time: time,
       status: status,
+      tournamentId: tournamentId,
       'home.score': hScore,
       'away.score': aScore,
       updatedAt: new Date().toISOString()
@@ -13810,11 +13820,29 @@ async function deleteMatchEvent(eventId) {
       curMatch.date = date;
       curMatch.time = time;
       curMatch.status = status;
+      curMatch.tournamentId = tournamentId;
       curMatch.home.score = hScore;
       curMatch.away.score = aScore;
+
+      // Auto-register app teams into the target tournament if not already linked
+      if (tournamentId) {
+        const targetTourn = tournaments.find(t => t.id === tournamentId);
+        if (targetTourn) {
+          const existingIds = Array.isArray(targetTourn.teamIds) ? [...targetTourn.teamIds] : [];
+          const candidateIds = [curMatch.home?.teamId, curMatch.away?.teamId].filter(id => id && teams.some(tm => tm.id === id));
+          const missingIds = candidateIds.filter(id => !existingIds.includes(id));
+          if (missingIds.length) {
+            const nextTeamIds = [...existingIds, ...missingIds];
+            await updateDoc(doc(db, 'tournaments', targetTourn.id), { teamIds: nextTeamIds, updatedAt: new Date().toISOString() });
+            targetTourn.teamIds = nextTeamIds;
+          }
+        }
+      }
+
       closeM('m-edit-match-details');
       renderMatchSheet();
       renderAdminMatches();
+      if (curTournament) renderTournamentDashboard();
     } catch (e) {
       const errEl = $('emd-err');
       if (errEl) { errEl.textContent = 'Failed to save changes: ' + (e.message || e); errEl.style.display = 'block'; }
@@ -14235,7 +14263,7 @@ async function deleteMatchEvent(eventId) {
     } catch (e) { }
 
     const teamId = payload.teamId || '';
-    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=78.0`, '_blank');
+    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=79.0`, '_blank');
   }
   window.openMatchFormationVisualizer = openMatchFormationVisualizer;
 
