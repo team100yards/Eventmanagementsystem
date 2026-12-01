@@ -14681,21 +14681,26 @@ async function initLiveMatchView(matchId) {
   try {
     startGlobalMatchClockTicker();
 
-    // Parallel load teams, tournaments and match
-    const [teamsSnap, tournsSnap, mSnap] = await Promise.all([
+    // Parallel load teams, tournaments, all matches (needed for full standings & fixtures), and target match
+    const [teamsSnap, tournsSnap, allMatchesSnap, mSnap] = await Promise.all([
       getDocs(collection(db, 'teams')),
       getDocs(collection(db, 'tournaments')),
+      getDocs(collection(db, 'matches')).catch(err => {
+        console.warn('Could not load tournament matches for live view:', err);
+        return null;
+      }),
       getDoc(doc(db, 'matches', matchId))
     ]);
 
     teams = teamsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     tournaments = tournsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const fetchedMatches = allMatchesSnap ? allMatchesSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
 
     const exists = (typeof mSnap.exists === 'function') ? mSnap.exists() : mSnap.exists;
     if (exists) {
       const data = (typeof mSnap.data === 'function') ? mSnap.data() : (mSnap.data || {});
       curLiveMatch = { id: mSnap.id, ...data };
-      setMatchesArray([curLiveMatch, ...matches]);
+      setMatchesArray([curLiveMatch, ...fetchedMatches]);
 
       lastKnownLiveScore = {
         home: (curLiveMatch.home && curLiveMatch.home.score != null) ? curLiveMatch.home.score : 0,
@@ -14719,6 +14724,7 @@ async function initLiveMatchView(matchId) {
 
 function subscribeLiveMatch(matchId) {
   if (liveMatchUnsub) { liveMatchUnsub(); liveMatchUnsub = null; }
+  if (allMatchesUnsub) { allMatchesUnsub(); allMatchesUnsub = null; }
 
   liveMatchUnsub = onSnapshot(doc(db, 'matches', matchId), snap => {
     const exists = (typeof snap.exists === 'function') ? snap.exists() : snap.exists;
@@ -14742,14 +14748,26 @@ function subscribeLiveMatch(matchId) {
       lastKnownLiveScore = { home: newH, away: newA };
 
       curLiveMatch = updatedMatch;
-      const idx = matches.findIndex(m => m.id === snap.id);
-      if (idx >= 0) matches[idx] = curLiveMatch;
-      else setMatchesArray([curLiveMatch, ...matches]);
+      const nextMatches = matches.some(m => m.id === snap.id)
+        ? matches.map(m => (m.id === snap.id ? curLiveMatch : m))
+        : [curLiveMatch, ...matches];
+      setMatchesArray(nextMatches);
 
       renderLiveMatchScreen();
     }
   }, err => {
     console.warn('Live match subscription notice:', err);
+  });
+
+  // Also keep tournament fixtures & standings synchronized in real time for shared links
+  allMatchesUnsub = onSnapshot(collection(db, 'matches'), snap => {
+    const rawMatches = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    setMatchesArray(rawMatches);
+    if (curLiveMatch && $('s-live-match')?.classList.contains('active')) {
+      renderLiveTournament();
+    }
+  }, err => {
+    console.warn('Live tournament matches subscription notice:', err);
   });
 }
 
@@ -15627,56 +15645,91 @@ function renderLiveTournament() {
 
   if (panelTitle) panelTitle.textContent = `${tourn.name.toUpperCase()} · LIVE STANDINGS`;
 
-  // Compute tournament standings table
-  const tournMatches = matches.filter(x => x.tournamentId === tourn.id);
+  // Compute tournament standings table across all tournament matches
+  const seenMatchIds = new Set();
+  const tournMatches = [];
+  [m, ...matches].forEach(x => {
+    if (x && x.id && x.tournamentId === tourn.id && !seenMatchIds.has(x.id)) {
+      seenMatchIds.add(x.id);
+      tournMatches.push(x);
+    }
+  });
   const teamIds = tourn.teamIds || [];
   const enteredTeams = teams.filter(tm => teamIds.includes(tm.id));
 
   const tableMap = {};
-  enteredTeams.forEach(tm => {
-    tableMap[tm.id] = {
-      id: tm.id,
-      name: tm.name,
-      logo: tm.logo,
-      emoji: tm.emoji || '⚽',
-      played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, gd: 0, points: 0
+  const addTeamToTable = (id, name, logo, emoji) => {
+    if (!id) return null;
+    if (!tableMap[id]) {
+      tableMap[id] = {
+        id,
+        name: name || 'Team',
+        logo: logo || null,
+        emoji: emoji || '⚽',
+        played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, gd: 0, points: 0
+      };
+    }
+    return tableMap[id];
+  };
+
+  enteredTeams.forEach(tm => addTeamToTable(tm.id, tm.name, tm.logo, tm.emoji));
+
+  const resolveMatchSideRow = sideObj => {
+    if (!sideObj) return null;
+    if (sideObj.teamId && tableMap[sideObj.teamId]) return tableMap[sideObj.teamId];
+    const teamDoc = sideObj.teamId ? teams.find(tm => tm.id === sideObj.teamId) : null;
+    if (teamDoc) return addTeamToTable(teamDoc.id, teamDoc.name, teamDoc.logo, teamDoc.emoji);
+    const sideName = String(sideObj.name || '').trim();
+    if (sideName) {
+      const byName = Object.values(tableMap).find(r => String(r.name || '').trim().toLowerCase() === sideName.toLowerCase());
+      if (byName) return byName;
+      const extKey = sideObj.teamId || `ext:${sideName.toLowerCase()}`;
+      return addTeamToTable(extKey, sideName, sideObj.logo, '⚽');
+    }
+    return null;
+  };
+
+  const applyStandingResult = (row, gf, ga) => {
+    if (!row) return;
+    row.played++;
+    row.gf += gf;
+    row.ga += ga;
+    if (gf > ga) {
+      row.won++;
+      row.points += 3;
+    } else if (ga > gf) {
+      row.lost++;
+    } else {
+      row.drawn++;
+      row.points += 1;
+    }
+  };
+
+  const getNumericScores = matchObj => {
+    const derived = getMatchScoreFromEvents(matchObj?.events);
+    const rawH = matchObj?.home?.score;
+    const rawA = matchObj?.away?.score;
+    return {
+      h: (rawH != null && rawH !== '' && !Number.isNaN(Number(rawH))) ? Number(rawH) : derived.home,
+      a: (rawA != null && rawA !== '' && !Number.isNaN(Number(rawA))) ? Number(rawA) : derived.away,
     };
-  });
+  };
 
   tournMatches.forEach(match => {
-    const isCompleted = match.status === 'final' || match.status === 'completed';
-    const isLive = match.status === 'live';
-    if (!isCompleted && !isLive) return;
+    const st = String(match.status || '').trim().toLowerCase();
+    const isCountable = ['final', 'completed', 'finished', 'ft', 'ended', 'live', 'paused', 'ht', 'half-time', 'halftime'].includes(st);
+    const hasEvents = Array.isArray(match.events) && match.events.length > 0;
+    if (!isCountable && !hasEvents) return;
 
-    const hId = match.home?.teamId;
-    const aId = match.away?.teamId;
-    const hScore = (match.home && match.home.score != null) ? match.home.score : 0;
-    const aScore = (match.away && match.away.score != null) ? match.away.score : 0;
-
-    if (tableMap[hId] && tableMap[aId]) {
-      tableMap[hId].played++;
-      tableMap[aId].played++;
-      tableMap[hId].gf += hScore;
-      tableMap[hId].ga += aScore;
-      tableMap[aId].gf += aScore;
-      tableMap[aId].ga += hScore;
-
-      if (hScore > aScore) {
-        tableMap[hId].won++;
-        tableMap[hId].points += 3;
-        tableMap[aId].lost++;
-      } else if (aScore > hScore) {
-        tableMap[aId].won++;
-        tableMap[aId].points += 3;
-        tableMap[hId].lost++;
-      } else {
-        tableMap[hId].drawn++;
-        tableMap[aId].drawn++;
-        tableMap[hId].points += 1;
-        tableMap[aId].points += 1;
-      }
-    }
+    const { h: hScore, a: aScore } = getNumericScores(match);
+    const homeRow = resolveMatchSideRow(match.home);
+    const awayRow = resolveMatchSideRow(match.away);
+    if (homeRow) applyStandingResult(homeRow, hScore, aScore);
+    if (awayRow) applyStandingResult(awayRow, aScore, hScore);
   });
+
+  const curHomeKey = resolveMatchSideRow(m.home)?.id || m.home?.teamId;
+  const curAwayKey = resolveMatchSideRow(m.away)?.id || m.away?.teamId;
 
   const sortedTable = Object.values(tableMap).map(row => {
     row.gd = row.gf - row.ga;
@@ -15701,7 +15754,7 @@ function renderLiveTournament() {
           </thead>
           <tbody>
             ${sortedTable.map((row, idx) => {
-      const isMatchTeam = row.id === m.home?.teamId || row.id === m.away?.teamId;
+      const isMatchTeam = (curHomeKey && row.id === curHomeKey) || (curAwayKey && row.id === curAwayKey);
       const badge = row.logo ? `<img src="${esc(row.logo)}" style="width:20px;height:20px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">` : `<span style="flex-shrink:0;">${row.emoji}</span>`;
       return `
                 <tr class="${isMatchTeam ? 'is-match-team' : ''}">
@@ -15729,8 +15782,7 @@ function renderLiveTournament() {
       otherMatchesContainer.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:8px;">No other matches scheduled in this tournament.</div>';
     } else {
       otherMatchesContainer.innerHTML = otherMatches.map(om => {
-        const omH = (om.home && om.home.score != null) ? om.home.score : 0;
-        const omA = (om.away && om.away.score != null) ? om.away.score : 0;
+        const { h: omH, a: omA } = getNumericScores(om);
         const omSt = om.status || 'scheduled';
         return `
           <div class="as-event-card" style="cursor:pointer;" onclick="initLiveMatchView('${om.id}')" title="View this match live">
