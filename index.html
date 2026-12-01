@@ -16,11 +16,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
   <style>.screen{display:none;}.screen.active{display:flex;}</style>
-  <link rel="stylesheet" href="style.css?v=87.0">
+  <link rel="stylesheet" href="style.css?v=88.0">
   <link rel="stylesheet" href="cms-tokens.css">
-  <link rel="stylesheet" href="cms-nav.css?v=87.0">
+  <link rel="stylesheet" href="cms-nav.css?v=88.0">
   <script>
-    window.APP_BUILD_VERSION = '87.0';
+    window.APP_BUILD_VERSION = '88.0';
     (function () {
       // Reset stale browser & data caches on every launch/refresh (keeps active login & sound preference)
       try {
@@ -2284,6 +2284,8 @@
                 onclick="document.getElementById('cm-home-roster-image').click()">🖼️ Upload Photo</button>
               <button type="button" class="cm-upload-btn"
                 onclick="document.getElementById('cm-home-roster-camera').click()">📷 Take Photo</button>
+              <button type="button" class="cm-upload-btn"
+                onclick="formatPastedOpponentRoster('home')">✨ Format Pasted List</button>
               <button type="button" class="cm-upload-link" onclick="downloadOpponentRosterTemplate()">Get CSV
                 template</button>
             </div>
@@ -2344,6 +2346,8 @@
                 onclick="document.getElementById('cm-away-roster-image').click()">🖼️ Upload Photo</button>
               <button type="button" class="cm-upload-btn"
                 onclick="document.getElementById('cm-away-roster-camera').click()">📷 Take Photo</button>
+              <button type="button" class="cm-upload-btn"
+                onclick="formatPastedOpponentRoster('away')">✨ Format Pasted List</button>
               <button type="button" class="cm-upload-link" onclick="downloadOpponentRosterTemplate()">Get CSV
                 template</button>
             </div>
@@ -2371,9 +2375,15 @@
         key needs to be entered or stored in individual browsers.</div>
       <p id="gemini-api-key-status" role="status"
         style="font-size:13px;line-height:1.5;color:var(--mt);text-align:left;margin:10px 0;"></p>
-      <small style="display:block;color:var(--mt);line-height:1.5;text-align:left;">Photos and match details are sent to
-        Gemini when you use AI. Enable Firebase AI Logic with the Gemini Developer API in the Firebase console if setup
-        is not complete.</small>
+      <div class="field" style="text-align:left;margin:12px 0 6px;">
+        <label for="gemini-api-key-input">Optional Free Google AI Studio API Key <small style="color:var(--mt);font-weight:400;">(saved only in this browser)</small></label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="password" id="gemini-api-key-input" placeholder="AIza..." style="flex:1;">
+          <button type="button" class="mok" onclick="saveFreeGeminiApiKey()" style="padding:8px 14px;">Save</button>
+          <button type="button" class="obtn" onclick="clearFreeGeminiApiKey()" style="padding:8px 12px;">Clear</button>
+        </div>
+      </div>
+      <small style="display:block;color:var(--mt);line-height:1.5;text-align:left;">If you paste a free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>, the app uses your key directly. Otherwise it uses Firebase AI Logic + built-in offline photo OCR backup.</small>
       <div class="macts">
         <button type="button" class="mc" onclick="closeGeminiSettings()">Close</button>
       </div>
@@ -2769,7 +2779,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
-  <script src="cms-auth.js?v=87.0"></script>
+  <script src="cms-auth.js?v=88.0"></script>
   <script>
     window.firebaseAiLogicLoadState = 'loading';
     window.firebaseAiLogicReady = new Promise((resolve, reject) => {
@@ -2784,10 +2794,10 @@
     });
     window.firebaseAiLogicReady.catch(() => { });
   </script>
-  <script src="app.js?v=87.0"></script>
-  <script src="cms-nav.js?v=87.0"></script>
+  <script src="app.js?v=88.0"></script>
+  <script src="cms-nav.js?v=88.0"></script>
   <script type="module">
-    import('./firebase-ai-logic.js?v=87.0').catch(error => {
+    import('./firebase-ai-logic.js?v=88.0').catch(error => {
       window.rejectFirebaseAiLogicModule?.(error instanceof Error ? error : new Error(String(error || 'Firebase AI Logic module import failed.')));
     });
   </script>
