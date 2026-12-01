@@ -14,6 +14,7 @@ const RECAPTCHA_ENTERPRISE_SITE_KEY = '6LcPjRYuAAAAAFkXkckUF7ftLo6uojngdCm0OtY7'
 const CANDIDATE_MODELS = [
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
   'gemini-2.5-pro'
 ];
 let activeModelName = CANDIDATE_MODELS[0];
@@ -110,7 +111,7 @@ const firebaseAiLogicInitialization = (async()=>{
           lastError = err;
           console.warn(`[Firebase AI] Model ${modelName} attempt ${attempt + 1} failed:`, err?.message || err);
           if(attempt + 1 < maxAttempts && isDemandOrTransientError(err)){
-            await new Promise(r => setTimeout(r, 400));
+            await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
             continue;
           }
           break;
@@ -118,7 +119,11 @@ const firebaseAiLogicInitialization = (async()=>{
       }
     }
     if(isDemandOrTransientError(lastError)){
-      throw new Error('Google AI is currently experiencing high demand. Please try again in a few moments.');
+      const rawMsg = String(lastError?.message || '').trim();
+      if(/quota exceeded|resource_exhausted|rate limit|too many requests|\b429\b/i.test(rawMsg)){
+        throw lastError;
+      }
+      throw new Error(`Google AI is currently experiencing high demand. Please try again in a few moments.${rawMsg ? ' [' + rawMsg.slice(0, 140) + ']' : ''}`);
     }
     throw lastError || new Error('All Gemini AI models failed to generate content.');
   };

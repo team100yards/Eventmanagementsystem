@@ -10141,8 +10141,8 @@ async function requestRosterPhotoExtraction(prompt, image, schema, side) {
           responseMimeType: 'application/json',
           responseSchema: schema,
           thinkingConfig: { thinkingBudget: 0 },
-          preferredModels: ['gemini-2.5-flash-lite', 'gemini-2.5-flash'],
-          maxAttemptsPerModel: 1
+          preferredModels: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+          maxAttemptsPerModel: 2
         });
         return parseGeminiJsonObject(responseText);
       } catch (error) {
