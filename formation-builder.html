@@ -18,11 +18,9 @@
     crossorigin></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js" crossorigin></script>
 
-  <!-- Optional: Firebase (uncomment + configure to pull the roster live from Football Forum's Firestore) -->
-  <!--
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
--->
+  <!-- Firebase Compat SDK for real-time sync directly with Teams Playing XI & Squads -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 
   <style>
     html,
@@ -87,55 +85,90 @@
     ============================================================================ */
 
 
+    function getFbDb() {
+      if (typeof firebase === "undefined") return null;
+      try {
+        try {
+          firebase.app();
+        } catch (_e) {
+          firebase.initializeApp({
+            apiKey: "AIzaSyDgi8scRulYxtwKwp1dxmLuDzUPx0dqmCI",
+            authDomain: "football-event-managing-system.firebaseapp.com",
+            projectId: "football-event-managing-system",
+            storageBucket: "football-event-managing-system.firebasestorage.app",
+            messagingSenderId: "356040745965",
+            appId: "1:356040745965:web:ccfba6f10d7beef4aa3de4"
+          });
+        }
+        return firebase.firestore();
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    function clearFormationLocalCaches() {
+      try {
+        localStorage.removeItem("ems_active_formation_payload");
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("ems_match_formation_")) toRemove.push(k);
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+      } catch (_e) { }
+    }
+
     // ---------- Position vocabulary ----------
-    // Standardized to the same 15 codes used across the whole app:
-    // GK, RB, LB, CB, RWB, LWB, CDM, CM, CAM, RM, LM, RW, LW, CF, ST
+    // Unified position vocabulary across Teams, Pitch Side, Stats, and Formation Visualizer:
+    // GK | DEF (LB/CB/CD/DF/RB/LWB/RWB) | MID (CDM/CM/CAM/AM/LM/RM/MF/LW/RW) | FWD (CF/ST/FW)
     const ALIASES = {
       // Goalkeepers
-      GK: "GK", GOALKEEPER: "GK", GOALIE: "GK", KEEPER: "GK", GKP: "GK", GOAL: "GK",
+      GK: "GK", GOALKEEPER: "GK", GOALIE: "GK", KEEPER: "GK", GKP: "GK", GOAL: "GK", STOPPER: "GK",
       // Defenders - Left
-      LB: "LB", LEFTBACK: "LB", DL: "LB", "LEFT-BACK": "LB", LEFTDEFENDER: "LB", LEFTDEF: "LB",
+      LB: "LB", LEFTBACK: "LB", DL: "LB", "LEFT-BACK": "LB", LEFTDEFENDER: "LB", LEFTDEF: "LB", LFB: "LB", LD: "LB",
       LWB: "LWB", LEFTWINGBACK: "LWB", "LEFT-WING-BACK": "LWB", "LEFTWING-BACK": "LWB",
       // Defenders - Center
       CB: "CB", "CENTRE-BACK": "CB", CENTERBACK: "CB", CENTREBACK: "CB", "CENTER-BACK": "CB",
-      DC: "CB", D: "CB", DF: "CB", DEF: "CB", DEFENDER: "CB", DEFENSE: "CB", DEFENCE: "CB",
-      SWEEPER: "CB", SW: "CB", CD: "CB", CENTRALDEFENDER: "CB", CENTRALDEF: "CB",
+      LCB: "CB", RCB: "CB", LEFTCENTERBACK: "CB", RIGHTCENTERBACK: "CB", LEFTCENTREBACK: "CB", RIGHTCENTREBACK: "CB",
+      DC: "CB", D: "CB", DF: "CB", DEF: "CB", DEFENDER: "CB", DEFENSE: "CB", DEFENCE: "CB", FB: "CB", FULLBACK: "CB",
+      SWEEPER: "CB", SW: "CB", CD: "CB", CENTRALDEFENDER: "CB", CENTREDEFENDER: "CB", CENTERDEFENDER: "CB", CENTRALDEF: "CB", CENTREDEF: "CB", CENTERDEF: "CB",
       // Defenders - Right
-      RB: "RB", RIGHTBACK: "RB", DR: "RB", "RIGHT-BACK": "RB", RIGHTDEFENDER: "RB", RIGHTDEF: "RB",
-      RWB: "RWB", RIGHTWINGBACK: "RWB", "RIGHT-WING-BACK": "RWB", "RIGHTWING-BACK": "RWB",
+      RB: "RB", RIGHTBACK: "RB", DR: "RB", "RIGHT-BACK": "RB", RIGHTDEFENDER: "RB", RIGHTDEF: "RB", RFB: "RB", RD: "RB",
+      RWB: "RWB", RIGHTWINGBACK: "RWB", "RIGHT-WING-BACK": "RWB", "RIGHTWING-BACK": "RWB", WB: "RWB", WINGBACK: "RWB",
       // Midfielders - Defensive
-      CDM: "CDM", DM: "CDM", DMC: "CDM", DEFENSIVEMID: "CDM", DEFENSIVEMIDFIELDER: "CDM",
+      CDM: "CDM", DM: "CDM", DMC: "CDM", LDM: "CDM", RDM: "CDM", DEFENSIVEMID: "CDM", DEFENSIVEMIDFIELDER: "CDM",
       "DEFENSIVE-MID": "CDM", "DEFENSIVE-MIDFIELDER": "CDM", HOLDINGMID: "CDM", HOLDINGMIDFIELDER: "CDM",
       // Midfielders - Central
       CM: "CM", MC: "CM", MID: "CM", MIDFIELDER: "CM", MIDFIELD: "CM", M: "CM", MF: "CM",
       CENTRALMID: "CM", CENTRALMIDFIELDER: "CM", "CENTRAL-MID": "CM", "CENTRAL-MIDFIELDER": "CM",
-      CENTREMID: "CM", CENTREMIDFIELDER: "CM", "CENTRE-MID": "CM", "CENTRE-MIDFIELDER": "CM",
-      LCM: "CM", RCM: "CM", "LEFT-CENTRAL-MID": "CM", "RIGHT-CENTRAL-MID": "CM",
+      CENTREMID: "CM", CENTREMIDFIELDER: "CM", "CENTRE-MID": "CM", "CENTRE-MIDFIELDER": "CM", CENTERMID: "CM", CENTERMIDFIELDER: "CM",
+      LCM: "LCM", RCM: "RCM", "LEFT-CENTRAL-MID": "LCM", "RIGHT-CENTRAL-MID": "RCM",
       // Midfielders - Attacking
-      CAM: "CAM", AM: "CAM", AMC: "CAM", "10": "CAM", ATTACKINGMID: "CAM", ATTACKINGMIDFIELDER: "CAM",
+      CAM: "CAM", AM: "CAM", AMC: "CAM", LAM: "CAM", RAM: "CAM", "10": "CAM", ATTACKINGMID: "CAM", ATTACKINGMIDFIELDER: "CAM",
+      CENTRALATTACKINGMID: "CAM", CENTRALATTACKINGMIDFIELDER: "CAM", CENTREATTACKINGMIDFIELDER: "CAM",
       "ATTACKING-MID": "CAM", "ATTACKING-MIDFIELDER": "CAM", PLAYMAKER: "CAM",
-      // Midfielders - Wide
+      // Midfielders - Wide / Wings (LW & RW classify under MID group while keeping wing side & pitch placement)
       LM: "LM", LEFTMID: "LM", LEFTMIDFIELDER: "LM", "LEFT-MID": "LM", "LEFT-MIDFIELDER": "LM",
       RM: "RM", RIGHTMID: "RM", RIGHTMIDFIELDER: "RM", "RIGHT-MID": "RM", "RIGHT-MIDFIELDER": "RM",
-      // Forwards - Wings
-      LW: "LW", LEFTWINGER: "LW", "LEFT-WINGER": "LW", LEFTWING: "LW", LEFTFORWARD: "LW", LF: "LW",
-      RW: "RW", RIGHTWINGER: "RW", "RIGHT-WINGER": "RW", RIGHTWING: "RW", RIGHTFORWARD: "RW", RF: "RW",
+      LW: "LW", LEFTWINGER: "LW", "LEFT-WINGER": "LW", LEFTWING: "LW", "LEFT-WING": "LW",
+      RW: "RW", RIGHTWINGER: "RW", "RIGHT-WINGER": "RW", RIGHTWING: "RW", "RIGHT-WING": "RW", WINGER: "RW",
       // Forwards - Central / Strikers
-      CF: "CF", CENTREFORWARD: "CF", CENTERFORWARD: "CF", "CENTRE-FORWARD": "CF", "CENTER-FORWARD": "CF",
+      CF: "CF", CENTREFORWARD: "CF", CENTERFORWARD: "CF", CENTRALFORWARD: "CF", "CENTRE-FORWARD": "CF", "CENTER-FORWARD": "CF",
       SECONDSTRIKER: "CF", "SECOND-STRIKER": "CF", SS: "CF",
-      ST: "ST", STRIKER: "ST", FW: "ST", FWD: "ST", FORWARD: "ST", F: "ST",
-      ATT: "ST", ATTACK: "ST", ATTACKER: "ST"
+      ST: "ST", STRIKER: "ST", CENTRESTRIKER: "ST", CENTERSTRIKER: "ST", CENTRALSTRIKER: "ST",
+      FW: "ST", FWD: "ST", FORWARD: "ST", F: "ST", ATT: "ST", ATTACK: "ST", ATTACKER: "ST",
+      LF: "ST", RF: "ST", LS: "ST", RS: "ST", LEFTFORWARD: "ST", RIGHTFORWARD: "ST", LEFTSTRIKER: "ST", RIGHTSTRIKER: "ST"
     };
     const GROUP = {
       GK: "GK",
       RB: "DEF", LB: "DEF", CB: "DEF", RWB: "DEF", LWB: "DEF", CD: "DEF", DF: "DEF", DEF: "DEF",
-      CDM: "MID", CM: "MID", CAM: "MID", RM: "MID", LM: "MID", MF: "MID", MID: "MID", LCM: "MID", RCM: "MID",
-      RW: "FWD", LW: "FWD", CF: "FWD", ST: "FWD", FW: "FWD", FWD: "FWD",
+      CDM: "MID", CM: "MID", CAM: "MID", RM: "MID", LM: "MID", MF: "MID", MID: "MID", LCM: "MID", RCM: "MID", RW: "MID", LW: "MID",
+      CF: "FWD", ST: "FWD", FW: "FWD", FWD: "FWD",
     };
     const SIDE = {
       GK: "C", RB: "R", LB: "L", CB: "C", CD: "C", RWB: "R", LWB: "L", DF: "C", DEF: "C",
-      CDM: "C", CM: "C", CAM: "C", RM: "R", LM: "L", MF: "C", MID: "C", LCM: "L", RCM: "R",
-      RW: "R", LW: "L", CF: "C", ST: "C", FW: "C", FWD: "C",
+      CDM: "C", CM: "C", CAM: "C", RM: "R", LM: "L", MF: "C", MID: "C", LCM: "L", RCM: "R", RW: "R", LW: "L",
+      CF: "C", ST: "C", FW: "C", FWD: "C",
     };
     const canonicalize = (raw) => {
       const key = String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -143,9 +176,11 @@
       const withoutDigits = key.replace(/\d+/g, "");
       if (ALIASES[withoutDigits]) return ALIASES[withoutDigits];
       if (key.includes("GK") || key.includes("GOAL") || key.includes("KEEP")) return "GK";
-      if (key.includes("DEF") || key.includes("BACK")) {
-        if (key.includes("LEFT")) return "LB";
-        if (key.includes("RIGHT")) return "RB";
+      if (key.includes("WING") && key.includes("BACK")) return key.includes("LEFT") ? "LWB" : "RWB";
+      if (key.includes("WING")) return key.includes("LEFT") ? "LW" : "RW";
+      if (key.includes("DEF") || key.includes("BACK") || key.includes("SWEEP")) {
+        if (key.includes("LEFT") && !key.includes("CENT")) return "LB";
+        if (key.includes("RIGHT") && !key.includes("CENT")) return "RB";
         return "CB";
       }
       if (key.includes("MID")) {
@@ -155,7 +190,6 @@
         if (key.includes("ATT")) return "CAM";
         return "CM";
       }
-      if (key.includes("WING")) return key.includes("LEFT") ? "LW" : "RW";
       if (key.includes("FORW") || key.includes("STRIK") || key.includes("ATT")) return "ST";
       return key || "ST";
     };
@@ -177,9 +211,9 @@
       if (!group) {
         const u = String(rawPos).toUpperCase();
         if (u.includes("GK") || u.includes("GOAL") || u.includes("KEEP")) { group = "GK"; side = "C"; }
-        else if (u.includes("DEF") || u.includes("BACK")) { group = "DEF"; side = u.includes("LEFT") ? "L" : (u.includes("RIGHT") ? "R" : "C"); }
-        else if (u.includes("MID")) { group = "MID"; side = u.includes("LEFT") ? "L" : (u.includes("RIGHT") ? "R" : "C"); }
-        else if (u.includes("FORW") || u.includes("STRIKE") || u.includes("ATT") || u.includes("WING")) { group = "FWD"; side = u.includes("LEFT") ? "L" : (u.includes("RIGHT") ? "R" : "C"); }
+        else if (u.includes("DEF") || u.includes("BACK")) { group = "DEF"; side = u.includes("LEFT") && !u.includes("CENT") ? "L" : (u.includes("RIGHT") && !u.includes("CENT") ? "R" : "C"); }
+        else if (u.includes("MID") || u.includes("WING")) { group = "MID"; side = u.includes("LEFT") ? "L" : (u.includes("RIGHT") ? "R" : "C"); }
+        else if (u.includes("FORW") || u.includes("STRIKE") || u.includes("ATT")) { group = "FWD"; side = u.includes("LEFT") ? "L" : (u.includes("RIGHT") ? "R" : "C"); }
         else { group = "MID"; side = "C"; }
       }
       return {
@@ -418,7 +452,13 @@
         return -1000; // Goalkeeper should NEVER play outfield
       }
 
-      // Rule 2: Same positional group (DEF -> DEF, MID -> MID, FWD -> FWD)
+      // Rule 2: Exact winger flank matching (LW <-> LW / LM, RW <-> RW / RM)
+      if ((pCanon === "LW" || pCanon === "RW") && (sCanon === "LW" || sCanon === "RW")) {
+        if (pCanon === sCanon) return 220;
+        return 40;
+      }
+
+      // Rule 3: Same positional group (DEF -> DEF, MID -> MID, FWD -> FWD)
       // High score bracket: 100 - 150 (ALWAYS beats cross-group matching)
       if (pGroup === sGroup) {
         let score = 100;
@@ -449,8 +489,8 @@
 
         // Midfield specific
         if (sGroup === "MID") {
-          if (pSide === "L" && sSide === "L") score += 20; // Natural Left Midfielder in left midfield slot
-          if (pSide === "R" && sSide === "R") score += 20; // Natural Right Midfielder in right midfield slot
+          if (pSide === "L" && sSide === "L") score += 20; // Natural Left Midfielder / Left Wing in left slot
+          if (pSide === "R" && sSide === "R") score += 20; // Natural Right Midfielder / Right Wing in right slot
           if (pSide === "C" && sSide === "C") {
             score += 18; // Central Midfielder in central midfield slot
             if ((sCanon === "CDM" && pCanon === "CDM") || (sCanon === "CAM" && pCanon === "CAM")) score += 6;
@@ -461,8 +501,8 @@
 
         // Forward specific
         if (sGroup === "FWD") {
-          if (pSide === "L" && sSide === "L") score += 20; // Natural Left Winger in left attack slot
-          if (pSide === "R" && sSide === "R") score += 20; // Natural Right Winger in right attack slot
+          if (pSide === "L" && sSide === "L") score += 20; // Natural Left Attack in left attack slot
+          if (pSide === "R" && sSide === "R") score += 20; // Natural Right Attack in right attack slot
           if (pSide === "C" && sSide === "C") {
             score += 18; // Natural Central Striker / CF in central attack slot
             if ((sCanon === "ST" && (pCanon === "ST" || pCanon === "CF")) ||
@@ -473,12 +513,12 @@
         return score;
       }
 
-      // Rule 3: Cross-group fallback (strictly penalized <= 35 so in-group players ALWAYS get assigned first)
+      // Rule 4: Cross-group fallback (strictly penalized <= 35 so in-group players ALWAYS get assigned first)
       if ((pGroup === "DEF" && sGroup === "MID") || (pGroup === "MID" && sGroup === "DEF")) {
         return (pSide === sSide && pSide !== "C") ? 35 : 25;
       }
       if ((pGroup === "MID" && sGroup === "FWD") || (pGroup === "FWD" && sGroup === "MID")) {
-        return (pSide === sSide && pSide !== "C") ? 35 : 25;
+        return (pSide === sSide && pSide !== "C") ? 55 : 25;
       }
       return 10;
     };
@@ -489,13 +529,14 @@
       const primary = (startersPool || []).map(canonicalizePlayer).filter(Boolean);
       const secondary = (subsPool || []).map(canonicalizePlayer).filter(Boolean);
 
+      // Pitch MUST strictly match Playing XI (primary) when present — never auto-pull bench players onto the pitch
       let pool = primary.length ? [...primary] : [...secondary];
       let bench = primary.length ? [...secondary] : [];
 
       const assignments = new Array(slots.length).fill(null);
       const available = [...pool];
 
-      // Iterative global highest-compatibility matching on primary pool
+      // Iterative global highest-compatibility matching strictly from primary Playing XI pool
       while (assignments.some((a) => a === null) && available.length > 0) {
         let bestScore = -Infinity;
         let bestSlotIdx = -1;
@@ -522,55 +563,14 @@
         }
       }
 
-      // If any slots remain unfilled and secondary pool has players, fill from secondary
-      if (assignments.some((a) => a === null) && bench.length > 0) {
-        while (assignments.some((a) => a === null) && bench.length > 0) {
-          let bestScore = -Infinity;
-          let bestSlotIdx = -1;
-          let bestBenchIdx = -1;
-
-          for (let sIdx = 0; sIdx < slots.length; sIdx++) {
-            if (assignments[sIdx] !== null) continue;
-            const slot = slots[sIdx];
-            for (let bIdx = 0; bIdx < bench.length; bIdx++) {
-              const p = bench[bIdx];
-              const score = calcCompatibilityScore(p, slot);
-              if (score > bestScore) {
-                bestScore = score;
-                bestSlotIdx = sIdx;
-                bestBenchIdx = bIdx;
-              }
-            }
-          }
-
-          if (bestSlotIdx !== -1 && bestBenchIdx !== -1) {
-            assignments[bestSlotIdx] = bench.splice(bestBenchIdx, 1)[0];
-          } else {
-            break;
-          }
-        }
-      }
-
       // Build filled slots
       const filled = slots.map((slot, i) => ({
         slot,
         player: assignments[i] ? { ...assignments[i], type: "start" } : null,
       }));
 
-      // Combine leftover primary + leftover secondary for the bench
-      const allRemaining = [...available, ...bench];
-      const orderRank = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
-      allRemaining.sort((a, b) => {
-        const rA = orderRank[a.group] != null ? orderRank[a.group] : 9;
-        const rB = orderRank[b.group] != null ? orderRank[b.group] : 9;
-        if (rA !== rB) return rA - rB;
-        const nA = parseInt(a.number, 10);
-        const nB = parseInt(b.number, 10);
-        if (!isNaN(nA) && !isNaN(nB) && nA !== nB) return nA - nB;
-        return String(a.name || "").localeCompare(String(b.name || ""));
-      });
-
-      const subs = allRemaining.map((p) => ({ ...p, type: "sub" }));
+      // Preserve exact Bench players cleanly (plus any overflow if Playing XI > formation slot count)
+      const subs = [...available, ...bench].map((p) => ({ ...p, type: "sub" }));
 
       return { filled, subs };
     }
@@ -611,6 +611,9 @@
       // guarantees the pitch always matches Match XI exactly, with no re-calculation/mismatch.
       const [exactStarters, setExactStarters] = useState(null);
       const [exactSubs, setExactSubs] = useState(null);
+      const [managementList, setManagementList] = useState([]);
+      const [activeTeamId, setActiveTeamId] = useState(() => new URLSearchParams(window.location.search).get("teamId") || "");
+      const [teamsList, setTeamsList] = useState([]);
       const [syncedFormationKey, setSyncedFormationKey] = useState(null);
       const [isDirty, setIsDirty] = useState(false); // true once the roster is hand-edited
 
@@ -621,6 +624,78 @@
             window.parent.postMessage({ type: "ff-height", height: h }, "*");
           }
         } catch (e) { }
+      };
+
+      const buildPayloadFromTeamDoc = (tid, tData, labelOverride) => {
+        if (!tData) return null;
+        const sq = tData.squad || {};
+        const vState = tData.visualizerState || {};
+        const formation = sq.formation || vState.formationKey || "4-4-2";
+        const rawXi = Array.isArray(sq.playingXi) && sq.playingXi.length
+          ? sq.playingXi
+          : (Array.isArray(sq.slots) ? sq.slots.map((s) => s && s.player).filter(Boolean) : []);
+        const rawBench = Array.isArray(sq.bench) && sq.bench.length
+          ? sq.bench
+          : (Array.isArray(sq.subs) ? sq.subs.filter(Boolean) : []);
+        const rawMgmt = Array.isArray(sq.management) && sq.management.length
+          ? sq.management
+          : (Array.isArray(sq.staff) && sq.staff.length ? sq.staff.filter(Boolean) : (Array.isArray(tData.staff) ? tData.staff : []));
+
+        return {
+          formation,
+          formationDef: (tData.customFormations || []).find((f) => f && f.key === formation)?.def || null,
+          starters: rawXi.map((p) => ({
+            id: p.id,
+            name: p.name || "",
+            displayName: p.displayName || p.shortName || formatShortName(p.name),
+            shortName: p.shortName || p.displayName || formatShortName(p.name),
+            number: (p.jersey != null && p.jersey !== "") ? String(p.jersey) : ((p.playernum != null && p.playernum !== "") ? String(p.playernum) : "-"),
+            position: canonicalize(p.matchPosition || p.position)
+          })),
+          subs: rawBench.map((p) => ({
+            id: p.id,
+            name: p.name || "",
+            displayName: p.displayName || p.shortName || formatShortName(p.name),
+            shortName: p.shortName || p.displayName || formatShortName(p.name),
+            number: (p.jersey != null && p.jersey !== "") ? String(p.jersey) : ((p.playernum != null && p.playernum !== "") ? String(p.playernum) : "-"),
+            position: canonicalize(p.position)
+          })),
+          management: rawMgmt.map((m) => ({
+            id: m.id || `mg_${Math.random().toString(36).slice(2, 8)}`,
+            name: m.name || "",
+            role: m.role || "Staff"
+          })),
+          customPos: vState.customPos || {},
+          ballPos: vState.ballPos || { x: 50, y: 50 },
+          teamId: tid,
+          teamName: tData.name || "",
+          source: labelOverride || `Team: ${tData.name || "Unnamed"} (Synced from Playing XI)`
+        };
+      };
+
+      const fetchTeamFromFirestore = async (tid, statusMsg) => {
+        if (!tid || tid === "home" || tid === "away") return false;
+        const db = getFbDb();
+        if (!db) return false;
+        try {
+          clearFormationLocalCaches();
+          let snap;
+          try {
+            snap = await db.collection("teams").doc(tid).get({ source: "server" });
+          } catch (_e) {
+            snap = await db.collection("teams").doc(tid).get();
+          }
+          if (snap && snap.exists) {
+            const payload = buildPayloadFromTeamDoc(snap.id, snap.data(), statusMsg);
+            if (payload) {
+              applySyncPayload(payload);
+              return true;
+            }
+          }
+        } catch (err) {
+          console.warn("Firestore team fetch error:", err);
+        }
+        return false;
       };
 
       // Builds a pitch layout (x/y per slot) for ANY formation given just its role/count
@@ -647,12 +722,20 @@
         return slots;
       };
 
-      // ---------- Sync roster from the Football Forum parent app (Match XI: playing 11 + subs + management) ----------
+      // ---------- Sync roster from parent app or Firestore (exact Playing XI + Bench + Management) ----------
       const applySyncPayload = (data) => {
         if (!data) return;
+        clearFormationLocalCaches();
         if (typeof data.isCoach === "boolean") {
           setIsCoach(data.isCoach);
         }
+        if (data.teamId && data.teamId !== "home" && data.teamId !== "away") {
+          setActiveTeamId(String(data.teamId));
+        }
+        if (Array.isArray(data.teamsList) && data.teamsList.length) {
+          setTeamsList(data.teamsList);
+        }
+        setManagementList(Array.isArray(data.management) ? data.management : []);
         if (data.formation && !FORMATIONS[data.formation] && data.formationDef) {
           FORMATIONS[data.formation] = autoLayoutFormation(data.formationDef);
         }
@@ -661,8 +744,8 @@
         if (data.formation && FORMATIONS[data.formation]) {
           setFormationKey(data.formation);
         }
-        if (data.starters) {
-          // Exact per-slot data from a saved Match XI squad — preserves placement exactly.
+        if (Array.isArray(data.starters)) {
+          // Exact per-slot Playing XI data — no auto-pulling from bench or stale cache.
           setExactStarters(data.starters);
           setExactSubs(data.subs || []);
           setSyncedFormationKey(data.formation && FORMATIONS[data.formation] ? data.formation : null);
@@ -680,26 +763,25 @@
             type: p.type,
           })));
         } else {
-          // No saved Match XI squad — fell back to the full player database (flat list only).
-          // Split it the same way the pitch would: first N (formation size) as Playing XI, rest as Substitutes.
-          setExactStarters(null);
-          setExactSubs(null);
+          // No saved Playing XI yet — keep exact unassigned state rather than auto-building a fake XI
+          setExactStarters([]);
+          setExactSubs((data.players || []).map((p) => ({ ...p, type: "sub" })));
           setSyncedFormationKey(null);
-          const startCount = (FORMATIONS[data.formation || formationKey] || FORMATIONS["4-4-2"]).length;
-          const incoming = (data.players || []).map((p, idx) => ({
+          const incoming = (data.players || []).map((p) => ({
             id: p.id || `sync-${Math.random().toString(36).slice(2, 8)}`,
             name: p.name || "",
             displayName: p.displayName || p.shortName || formatShortName(p.name),
             shortName: p.shortName || p.displayName || formatShortName(p.name),
             number: (p.number != null && p.number !== "") ? String(p.number) : ((p.jersey != null && p.jersey !== "") ? String(p.jersey) : "-"),
             position: p.position || "ST",
-            type: idx < startCount ? "start" : "sub",
+            type: "sub",
           }));
           setManualPlayers(incoming);
         }
         setIsDirty(false);
+        setSelectedBenchPlayer(null);
         setPanelOpen(true);
-        setSyncInfo(data.source || "Synced from Football Forum");
+        setSyncInfo(data.source || "Synced directly from Playing XI");
         setTimeout(reportHeight, 50);
         setTimeout(reportHeight, 300);
       };
@@ -709,13 +791,13 @@
         const urlSide = urlParams.get('side');
         const urlTeamId = urlParams.get('teamId');
         const urlMatchId = urlParams.get('matchId');
-        const matchStorageKey = (urlSide && urlMatchId) ? `ems_match_formation_${urlMatchId}_${urlSide}` : null;
+        clearFormationLocalCaches();
 
         const handleMessage = (e) => {
           const data = e.data;
           if (!data || typeof data !== "object") return;
           if (data.type === "ff-sync") {
-            if (urlSide && data.matchSide !== urlSide) return;
+            if (urlSide && data.matchSide && data.matchSide !== urlSide) return;
             if (urlSide && urlMatchId && data.matchId && data.matchId !== urlMatchId) return;
             applySyncPayload(data);
           }
@@ -724,7 +806,8 @@
           }
         };
         window.addEventListener("message", handleMessage);
-        // First load payload from window.name (direct handoff) or dedicated matchStorageKey
+
+        // Load direct handoff only via fresh window.name (never stale localStorage)
         let loadedDirect = false;
         try {
           if (window.name && window.name.indexOf('ffMatchPayload') !== -1) {
@@ -736,25 +819,21 @@
                 loadedDirect = true;
               }
             }
+            window.name = "";
           }
         } catch (e) { }
-        if (!loadedDirect) {
-          try {
-            const cached = matchStorageKey
-              ? localStorage.getItem(matchStorageKey)
-              : (!urlSide ? localStorage.getItem('ems_active_formation_payload') : null);
-            if (cached) {
-              const parsed = JSON.parse(cached);
-              if (parsed && typeof parsed === 'object') {
-                if (!urlSide || (parsed.matchSide === urlSide && (!urlMatchId || !parsed.matchId || parsed.matchId === urlMatchId))) {
-                  applySyncPayload(parsed);
-                }
-              }
-            }
-          } catch (e) { }
+
+        const db = getFbDb();
+        if (db) {
+          db.collection("teams").get().then((snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, name: d.data()?.name || "Unnamed" }));
+            setTeamsList(list);
+          }).catch(() => { });
+          if (!loadedDirect && urlTeamId && !urlSide) {
+            fetchTeamFromFirestore(urlTeamId);
+          }
         }
 
-        // Let the parent / opener app know we're mounted and ready to receive the roster
         const readyMsg = {
           type: "ff-ready",
           side: urlSide || undefined,
@@ -784,14 +863,35 @@
         };
       }, []);
 
-      const requestResync = () => {
+      // Real-time Firestore listener on active team so Playing XI / Bench / Management stay synchronized automatically
+      useEffect(() => {
         const urlParams = new URLSearchParams(window.location.search);
         const urlSide = urlParams.get('side');
-        const urlTeamId = urlParams.get('teamId');
-        const urlMatchId = urlParams.get('matchId');
-        const matchStorageKey = (urlSide && urlMatchId) ? `ems_match_formation_${urlMatchId}_${urlSide}` : null;
+        if (urlSide || !activeTeamId || activeTeamId === "home" || activeTeamId === "away") return;
+        const db = getFbDb();
+        if (!db) return;
+        const unsub = db.collection("teams").doc(activeTeamId).onSnapshot((snap) => {
+          if (snap && snap.exists) {
+            const payload = buildPayloadFromTeamDoc(snap.id, snap.data());
+            if (payload) applySyncPayload(payload);
+          }
+        }, () => { });
+        return () => { try { unsub(); } catch (_e) { } };
+      }, [activeTeamId]);
+
+      const requestResync = async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlSide = urlParams.get('side');
+        const urlTeamId = activeTeamId || urlParams.get('teamId') || "";
+        const urlMatchId = urlParams.get('matchId') || "";
+        clearFormationLocalCaches();
+        setIsDirty(false);
+        setSelectedBenchPlayer(null);
+        setSyncInfo("Syncing latest Playing XI, Bench & Management…");
+
         const resyncMsg = {
           type: "ff-request-sync",
+          forceFresh: true,
           side: urlSide || undefined,
           teamId: urlTeamId || undefined,
           matchId: urlMatchId || undefined
@@ -804,19 +904,10 @@
             window.opener.postMessage(resyncMsg, "*");
           }
         } catch (e) { }
-        try {
-          const cached = matchStorageKey
-            ? localStorage.getItem(matchStorageKey)
-            : (!urlSide ? localStorage.getItem('ems_active_formation_payload') : null);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (parsed && typeof parsed === 'object') {
-              if (!urlSide || (parsed.matchSide === urlSide && (!urlMatchId || !parsed.matchId || parsed.matchId === urlMatchId))) {
-                applySyncPayload(parsed);
-              }
-            }
-          }
-        } catch (e) { }
+
+        if (urlTeamId && urlTeamId !== "home" && urlTeamId !== "away") {
+          await fetchTeamFromFirestore(urlTeamId, "Synced fresh Playing XI, Bench & Management from Teams");
+        }
       };
 
       const toggleFullscreen = () => {
@@ -971,18 +1062,14 @@
           const urlParams = new URLSearchParams(window.location.search);
           const urlSide = urlParams.get('side');
           const urlMatchId = urlParams.get('matchId');
-          const matchStorageKey = (urlSide && urlMatchId) ? `ems_match_formation_${urlMatchId}_${urlSide}` : null;
-          const payload = {
-            formation: formationKey,
+          const msg = {
+            type: "ff-lineup-updated",
             starters: newStarters,
             subs: newSubs,
-            customPos,
-            ballPos,
-            matchSide: urlSide || undefined,
+            teamId: activeTeamId || undefined,
+            side: urlSide || undefined,
             matchId: urlMatchId || undefined
           };
-          localStorage.setItem(matchStorageKey || 'ems_active_formation_payload', JSON.stringify(payload));
-          const msg = { type: "ff-lineup-updated", starters: newStarters, subs: newSubs, side: urlSide || undefined, matchId: urlMatchId || undefined };
           if (window.parent && window.parent !== window) {
             window.parent.postMessage(msg, "*");
           }
@@ -1131,34 +1218,28 @@
               <h1 className="oswald text-3xl md:text-4xl" style={{ color: C.cream, fontWeight: 600, letterSpacing: "0.02em" }}>Line-Up Builder</h1>
             </div>
             <div className="flex gap-2 flex-wrap">
-              {(() => {
-                try {
-                  const listStr = localStorage.getItem('ems_teams_list');
-                  const list = listStr ? JSON.parse(listStr) : [];
-                  if (list && list.length > 0) {
-                    return (
-                      <select
-                        onChange={(e) => {
-                          const tId = e.target.value;
-                          if (!tId) return;
-                          try {
-                            if (window.parent && window.parent !== window) window.parent.postMessage({ type: "ff-select-team", teamId: tId }, "*");
-                            if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "ff-select-team", teamId: tId }, "*");
-                          } catch (err) { }
-                        }}
-                        className="oswald"
-                        style={{ fontSize: 13, letterSpacing: "0.02em", padding: "6px 12px", borderRadius: 6, border: `1px solid ${C.border}`, color: C.cream, background: C.bg, fontWeight: 600, cursor: "pointer" }}
-                      >
-                        <option value="">🏟️ Switch Team…</option>
-                        {list.map(t => (
-                          <option key={t.id} value={t.id}>🏟️ {t.name}</option>
-                        ))}
-                      </select>
-                    );
-                  }
-                } catch (e) { }
-                return null;
-              })()}
+              {teamsList.length > 0 && (
+                <select
+                  value={activeTeamId || ""}
+                  onChange={(e) => {
+                    const tId = e.target.value;
+                    if (!tId) return;
+                    setActiveTeamId(tId);
+                    fetchTeamFromFirestore(tId);
+                    try {
+                      if (window.parent && window.parent !== window) window.parent.postMessage({ type: "ff-select-team", teamId: tId }, "*");
+                      if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "ff-select-team", teamId: tId }, "*");
+                    } catch (err) { }
+                  }}
+                  className="oswald"
+                  style={{ fontSize: 13, letterSpacing: "0.02em", padding: "6px 12px", borderRadius: 6, border: `1px solid ${C.border}`, color: C.cream, background: C.bg, fontWeight: 600, cursor: "pointer" }}
+                >
+                  <option value="">🏟️ Switch Team…</option>
+                  {teamsList.map((t) => (
+                    <option key={t.id} value={t.id}>🏟️ {t.name}</option>
+                  ))}
+                </select>
+              )}
               <button
                 onClick={requestResync}
                 className="oswald"
@@ -1572,6 +1653,36 @@
                     );
                   })
                 )}
+
+                {/* Synced Management & Staff */}
+                <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.border}` }}>
+                  <div className="oswald flex items-center justify-between mb-2" style={{ fontSize: 12, letterSpacing: "0.14em", color: C.sage, fontWeight: 700 }}>
+                    <span>🧑‍💼 MANAGEMENT &amp; STAFF ({managementList.length})</span>
+                  </div>
+                  {managementList.length === 0 ? (
+                    <div style={{ fontSize: 11, color: "rgba(143,191,159,0.7)", fontStyle: "italic", padding: "4px 2px" }}>
+                      No management staff listed for this team.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1.5">
+                      {managementList.map((m, mIdx) => (
+                        <div
+                          key={m.id || `mg_${mIdx}`}
+                          className="flex items-center justify-between px-3 py-2 rounded-lg"
+                          style={{ background: "rgba(15,27,20,0.65)", border: `1px solid ${C.border}` }}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span>🧑‍💼</span>
+                            <span className="truncate font-semibold" style={{ color: C.cream, fontSize: 12.5 }}>{m.name}</span>
+                          </div>
+                          <span className="rounded px-2 py-0.5 font-bold flex-shrink-0" style={{ fontSize: 10, background: "rgba(143,191,159,0.16)", color: C.sage }}>
+                            {m.role || "Staff"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

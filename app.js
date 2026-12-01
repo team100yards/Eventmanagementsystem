@@ -81,7 +81,7 @@ let coachDiscussUnsub = null, pubDiscussUnsub = null, pubScreenDiscussUnsub = nu
 // ═══ TOURNAMENTS & MATCH SHEETS GLOBALS ═══
 let tournaments = [], matches = [], curTournament = null, curMatch = null;
 let ctnLogoData = null, etnLogoData = null, curEditTournId = null;
-let matchUnsub = null, tournUnsub = null, allTournsUnsub = null, allMatchesUnsub = null;
+let matchUnsub = null, tournUnsub = null, allTournsUnsub = null, allMatchesUnsub = null, allTeamsUnsub = null;
 let currentAdminTab = 'teams', currentTournTab = 'teams', currentStatsCat = 'goals';
 let amlSide = 'home', amlFormation = '4-4-2', amlAside = 11, amlSlots = [], amlSubs = [], amlStaff = [], amlActive = -1, amlBenchActive = -1, amlFilterRole = 'ALL', amlFilterExact = '', amlBenchFilterRole = 'ALL', amlBenchFilterExact = '';
 let mevTeam = 'home', mevType = 'goal', matchReturnScreen = 's-admin';
@@ -191,44 +191,65 @@ function formatMatchDateDisplay(m) {
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function normalizePositionRaw(position) {
+  return String(position || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function posCode(position) {
-  const key = String(position || '').trim().toUpperCase();
-  if (POS_FULL[key]) return key;
-  const low = key.toLowerCase();
-  const map = {
-    'goalkeeper': 'GK', 'keeper': 'GK', 'gk': 'GK', 'gkp': 'GK',
-    'right back': 'RB', 'rb': 'RB', 'right-back': 'RB',
-    'left back': 'LB', 'lb': 'LB', 'left-back': 'LB',
-    'centre back': 'CB', 'center back': 'CB', 'centre-back': 'CB', 'center-back': 'CB', 'sweeper': 'CB', 'cd': 'CB', 'cb/rb': 'CB', 'cb/lb': 'CB',
-    'right wing back': 'RWB', 'rwb': 'RWB', 'right wingback': 'RWB',
-    'left wing back': 'LWB', 'lwb': 'LWB', 'left wingback': 'LWB',
-    'defender': 'CB', 'def': 'CB', 'defense': 'CB', 'defence': 'CB', 'cd': 'CB', 'centre back': 'CB', 'center back': 'CB', 'fb': 'RB', 'wb': 'RWB',
-    'defensive mid': 'CDM', 'defensive midfielder': 'CDM', 'cdm': 'CDM', 'dm': 'CDM',
-    'central mid': 'CM', 'central midfielder': 'CM', 'midfielder': 'CM', 'midfield': 'CM', 'mid': 'CM', 'cm': 'CM', 'mc': 'CM',
-    'attacking mid': 'CAM', 'attacking midfielder': 'CAM', 'central attacking midfielder': 'CAM', 'am': 'CAM', 'cam': 'CAM',
-    'right midfielder': 'RM', 'rm': 'RM', 'right mid': 'RM',
-    'left midfielder': 'LM', 'lm': 'LM', 'left mid': 'LM',
-    'right winger': 'RW', 'rw': 'RW', 'right wing': 'RW', 'rf': 'RW', 'rs': 'ST',
-    'left winger': 'LW', 'lw': 'LW', 'left wing': 'LW', 'lf': 'LW', 'ls': 'ST',
-    'centre forward': 'CF', 'center forward': 'CF', 'cf': 'CF', 'second striker': 'CF', 'ss': 'CF',
-    'striker': 'ST', 'st': 'ST', 'forward': 'ST', 'fwd': 'ST', 'fw': 'ST', 'att': 'ST', 'attacker': 'ST', 'attack': 'ST'
+  const raw = normalizePositionRaw(position);
+  if (!raw) return '';
+  const compact = raw.replace(/\s+/g, '');
+  const aliasMap = {
+    // Goalkeepers
+    GK: 'GK', GKP: 'GK', GOALKEEPER: 'GK', KEEPER: 'GK', GOALIE: 'GK', GOAL: 'GK', STOPPER: 'GK',
+    // Defenders
+    LB: 'LB', LEFTBACK: 'LB', LFB: 'LB', LD: 'LB', DL: 'LB', LEFTDEFENDER: 'LB', LEFTDEF: 'LB',
+    RB: 'RB', RIGHTBACK: 'RB', RFB: 'RB', RD: 'RB', DR: 'RB', RIGHTDEFENDER: 'RB', RIGHTDEF: 'RB',
+    LWB: 'LWB', LEFTWINGBACK: 'LWB',
+    RWB: 'RWB', RIGHTWINGBACK: 'RWB',
+    CB: 'CB', LCB: 'CB', RCB: 'CB', CENTREBACK: 'CB', CENTERBACK: 'CB', SW: 'CB', SWEEPER: 'CB', DC: 'CB',
+    CD: 'CB', CENTRALDEFENDER: 'CB', CENTREDEFENDER: 'CB', CENTERDEFENDER: 'CB', CENTRALDEF: 'CB', CENTREDEF: 'CB', CENTERDEF: 'CB',
+    DEF: 'CB', DF: 'CB', D: 'CB', DEFENDER: 'CB', DEFENSE: 'CB', DEFENCE: 'CB', FB: 'CB', FULLBACK: 'CB', WB: 'RWB', WINGBACK: 'RWB',
+    // Midfielders (including LW/RW wingers per unified mapping)
+    CDM: 'CDM', DM: 'CDM', DMC: 'CDM', LDM: 'CDM', RDM: 'CDM', DEFENSIVEMID: 'CDM', DEFENSIVEMIDFIELDER: 'CDM', HOLDINGMID: 'CDM', HOLDINGMIDFIELDER: 'CDM',
+    CM: 'CM', MC: 'CM', LCM: 'CM', RCM: 'CM', CENTRALMID: 'CM', CENTRALMIDFIELDER: 'CM', CENTREMID: 'CM', CENTREMIDFIELDER: 'CM', CENTERMID: 'CM', CENTERMIDFIELDER: 'CM',
+    MF: 'CM', MID: 'CM', M: 'CM', MIDFIELDER: 'CM', MIDFIELD: 'CM',
+    CAM: 'CAM', AM: 'CAM', AMC: 'CAM', LAM: 'CAM', RAM: 'CAM', ATTACKINGMID: 'CAM', ATTACKINGMIDFIELDER: 'CAM', CENTRALATTACKINGMID: 'CAM', CENTRALATTACKINGMIDFIELDER: 'CAM', CENTREATTACKINGMIDFIELDER: 'CAM', PLAYMAKER: 'CAM',
+    RM: 'RM', RIGHTMID: 'RM', RIGHTMIDFIELDER: 'RM', RIGHTMIDFIELD: 'RM',
+    LM: 'LM', LEFTMID: 'LM', LEFTMIDFIELDER: 'LM', LEFTMIDFIELD: 'LM',
+    RW: 'RW', RIGHTWING: 'RW', RIGHTWINGER: 'RW', WINGER: 'RW',
+    LW: 'LW', LEFTWING: 'LW', LEFTWINGER: 'LW',
+    // Forwards / Strikers
+    CF: 'CF', CENTREFORWARD: 'CF', CENTERFORWARD: 'CF', CENTRALFORWARD: 'CF', SS: 'CF', SECONDSTRIKER: 'CF',
+    ST: 'ST', STRIKER: 'ST', CENTRESTRIKER: 'ST', CENTERSTRIKER: 'ST', CENTRALSTRIKER: 'ST',
+    FW: 'ST', FWD: 'ST', FORWARD: 'ST', F: 'ST', ATT: 'ST', ATTACK: 'ST', ATTACKER: 'ST',
+    LF: 'ST', RF: 'ST', LS: 'ST', RS: 'ST', LEFTSTRIKER: 'ST', RIGHTSTRIKER: 'ST', LEFTFORWARD: 'ST', RIGHTFORWARD: 'ST'
   };
-  if (map[low]) return map[low];
-  if (!low) return '';
-  if (low.includes('keep') || low.includes('goal')) return 'GK';
-  if (low.includes('right') && low.includes('wing') && low.includes('back')) return 'RWB';
-  if (low.includes('left') && low.includes('wing') && low.includes('back')) return 'LWB';
-  if (low.includes('right') && low.includes('wing')) return 'RW';
-  if (low.includes('left') && low.includes('wing')) return 'LW';
-  if (low.includes('right') && (low.includes('back') || low.includes('def') || low.includes('mid'))) return low.includes('mid') ? 'RM' : 'RB';
-  if (low.includes('left') && (low.includes('back') || low.includes('def') || low.includes('mid'))) return low.includes('mid') ? 'LM' : 'LB';
-  if (low.includes('back') || low.includes('defen') || low.includes('sweep') || low.includes('def')) return 'CB';
-  if (low.includes('attack') || low.includes('cam')) return 'CAM';
-  if (low.includes('defensive') || low.includes('cdm')) return 'CDM';
-  if (low.includes('forward') || low.includes('striker') || low.includes('strike') || low.includes('fwd') || low.includes('fw')) return 'ST';
-  if (low.includes('wing')) return 'RW';
-  if (low.includes('mid')) return 'CM';
-  return key;
+  if (aliasMap[compact]) return aliasMap[compact];
+  if (POS_FULL[raw]) return raw;
+  if (raw.includes('KEEP') || raw.includes('GOAL') || compact === 'GK') return 'GK';
+  if (raw.includes('WING') && raw.includes('BACK')) return raw.includes('LEFT') ? 'LWB' : 'RWB';
+  if (raw.includes('WING')) return raw.includes('LEFT') ? 'LW' : 'RW';
+  if (raw.includes('MID')) {
+    if (raw.includes('LEFT')) return 'LM';
+    if (raw.includes('RIGHT')) return 'RM';
+    if (raw.includes('DEF') || raw.includes('HOLD')) return 'CDM';
+    if (raw.includes('ATT')) return 'CAM';
+    return 'CM';
+  }
+  if (raw.includes('DEF') || raw.includes('BACK') || raw.includes('SWEEP')) {
+    if (raw.includes('LEFT') && !raw.includes('CENT')) return 'LB';
+    if (raw.includes('RIGHT') && !raw.includes('CENT')) return 'RB';
+    return 'CB';
+  }
+  if (raw.includes('ATT')) return 'AM' === compact ? 'CAM' : 'ST';
+  if (raw.includes('FORW') || raw.includes('STRIK') || raw.includes('FWD')) return 'ST';
+  return compact || raw;
 }
 window.posCode = posCode;
 
@@ -236,8 +257,8 @@ function posFullName(position) {
   const code = posCode(position) || String(position || '').trim().toUpperCase();
   const map = {
     'GK': 'Goal Keeper',
-    'CB': 'Centre Back',
-    'CD': 'Centre Back',
+    'CB': 'Central Defender',
+    'CD': 'Central Defender',
     'RB': 'Right Back',
     'LB': 'Left Back',
     'RWB': 'Right Wing Back',
@@ -247,6 +268,7 @@ function posFullName(position) {
     'CDM': 'Defensive Midfielder',
     'CM': 'Central Midfielder',
     'CAM': 'Attacking Midfielder',
+    'AM': 'Attacking Midfielder',
     'RM': 'Right Midfielder',
     'LM': 'Left Midfielder',
     'MF': 'Midfielder',
@@ -1311,8 +1333,7 @@ function openLiveMatchDeskDirect() {
 window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
-  _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=85.0', '_blank');
+  openFormationBuilderFullscreen();
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1483,8 +1504,31 @@ async function loadAdmin() {
       matches = [];
     }
 
-    // Start global live match clock ticker and realtime listener
+    // Start global live match clock ticker and realtime listeners for matches & teams
     startGlobalMatchClockTicker();
+    if (allTeamsUnsub) { allTeamsUnsub(); allTeamsUnsub = null; }
+    allTeamsUnsub = onSnapshot(collection(db, 'teams'), snap => {
+      teams = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt || '') > (a.createdAt || '')) ? 1 : -1);
+      if (curTeam && curTeam.id) {
+        const freshTeam = teams.find(t => t.id === curTeam.id);
+        if (freshTeam) {
+          curTeam = freshTeam;
+          if ($('s-team')?.classList.contains('active')) {
+            initTeamSquadData();
+            renderSquadPlayingList();
+            if (typeof sendFormationSync === 'function') sendFormationSync();
+          }
+        }
+      }
+      if ($('adm-page-formation')?.classList.contains('active') && typeof sendAdmFormationSync === 'function') {
+        sendAdmFormationSync();
+      }
+      const tBadge = $('adm-teams-badge'); if (tBadge) tBadge.textContent = teams.length;
+      if (typeof renderAdmin === 'function') renderAdmin();
+    }, err => {
+      console.warn('allTeamsUnsub notice:', err);
+    });
+
     if (allMatchesUnsub) { allMatchesUnsub(); allMatchesUnsub = null; }
     allMatchesUnsub = onSnapshot(collection(db, 'matches'), snap => {
       const rawMatches = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1588,12 +1632,15 @@ function showAdminTab(tab, keepTeam = false) {
   if (tab === 'formation') {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
-    if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=85.0';
+    const selId = $('adm-formation-team-select')?.value || curTeam?.id || teams[0]?.id || '';
+    const tidParam = selId ? `&teamId=${encodeURIComponent(selId)}` : '';
+    const targetSrc = `formation-builder.html?v=98.0${tidParam}`;
+    clearFormationLocalCaches();
+    if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html') || (tidParam && !f.src.includes(`teamId=${encodeURIComponent(selId)}`)))) {
+      f.src = targetSrc;
     } else {
-      setTimeout(() => sendAdmFormationSync(), 150);
-      setTimeout(() => sendAdmFormationSync(), 450);
-      setTimeout(() => sendAdmFormationSync(), 900);
+      setTimeout(() => sendAdmFormationSync(selId), 120);
+      setTimeout(() => sendAdmFormationSync(selId), 450);
     }
   }
 }
@@ -1712,26 +1759,21 @@ function renderAdmin() {
 }
 
 const POS_RANK_MAP = {
-  'GK': 1, 'GOALKEEPER': 1, 'GOALIE': 1,
-  'RB': 10, 'LB': 11, 'CB': 12, 'RWB': 13, 'LWB': 14, 'DEF': 15, 'DF': 15, 'DEFENDER': 15, 'SW': 16,
-  'CDM': 20, 'CM': 21, 'CAM': 22, 'RM': 23, 'LM': 24, 'MID': 25, 'MF': 25, 'MIDFIELDER': 25, 'DM': 26, 'AM': 27,
-  'RW': 30, 'LW': 31, 'CF': 32, 'ST': 33, 'FWD': 34, 'FW': 34, 'FORWARD': 34, 'ATT': 34, 'ATTACKER': 34,
+  'GK': 1, 'GKP': 1, 'GOALKEEPER': 1, 'GOALIE': 1,
+  'RB': 10, 'LB': 11, 'CB': 12, 'RWB': 13, 'LWB': 14, 'DEF': 15, 'DF': 15, 'DEFENDER': 15, 'CD': 12, 'SW': 16,
+  'CDM': 20, 'CM': 21, 'CAM': 22, 'RM': 23, 'LM': 24, 'RW': 25, 'LW': 26, 'MID': 27, 'MF': 27, 'MIDFIELDER': 27, 'DM': 20, 'AM': 22,
+  'CF': 32, 'ST': 33, 'FWD': 34, 'FW': 34, 'FORWARD': 34, 'ATT': 34, 'ATTACKER': 34,
   'SUB': 50, 'BENCH': 51
 };
 
 function getPlayerPosRank(pos) {
   if (!pos) return 99;
-  const p = String(pos).toUpperCase().trim();
+  const p = posCode(pos) || String(pos).toUpperCase().trim();
   return POS_RANK_MAP[p] || 40;
 }
 
 function getPlayerPosCategory(pos) {
-  const p = String(pos || '').toUpperCase().trim();
-  if (['GK', 'GOALKEEPER', 'GOALIE', 'GKP'].includes(p)) return 'gk';
-  if (['CB', 'LB', 'RB', 'LWB', 'RWB', 'DF', 'DEF', 'DEFENDER', 'SW', 'LD', 'RD', 'FB', 'WB', 'CD'].includes(p)) return 'def';
-  if (['CDM', 'CM', 'CAM', 'RM', 'LM', 'MF', 'MID', 'MIDFIELDER', 'AM', 'DM', 'MC'].includes(p)) return 'mid';
-  if (['ST', 'CF', 'LW', 'RW', 'FW', 'FWD', 'FORWARD', 'ATT', 'ATTACKER', 'SS', 'WINGER', 'RF', 'LF', 'RS', 'LS'].includes(p)) return 'fwd';
-  return 'mid';
+  return classifyPos(pos).toLowerCase();
 }
 
 let activeAdminPlayerTeamId = null;
@@ -3121,12 +3163,14 @@ function showTab(n) {
   if (n === 'squad') renderSquadPlayingList();
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
-    if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=85.0';
+    const tidParam = curTeam?.id ? `&teamId=${encodeURIComponent(curTeam.id)}` : '';
+    const targetSrc = `formation-builder.html?v=98.0${tidParam}`;
+    if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html') || (tidParam && !frame.src.includes(`teamId=${encodeURIComponent(curTeam.id)}`)))) {
+      clearFormationLocalCaches();
+      frame.src = targetSrc;
     } else {
-      setTimeout(() => sendFormationSync(), 150);
+      setTimeout(() => sendFormationSync(), 120);
       setTimeout(() => sendFormationSync(), 450);
-      setTimeout(() => sendFormationSync(), 900);
     }
   }
 }
@@ -3260,15 +3304,96 @@ let teamSquadData = {
   management: [],
   outOfSquad: []
 };
+let teamSquadDataTeamId = null;
 
 let squadPhotoTarget = null;
 let modalPhotoData = null;
 
+function clearFormationLocalCaches() {
+  try {
+    localStorage.removeItem('ems_active_formation_payload');
+    localStorage.removeItem('ems_teams_list');
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('ems_match_formation_')) keysToRemove.push(k);
+    }
+    keysToRemove.forEach(k => localStorage.removeItem(k));
+  } catch (e) { }
+}
+
+function buildMatchLineupFromTeam(teamObj) {
+  const sq = teamObj && teamObj.squad;
+  if (!sq) return { formation: '4-4-2', starters: [], subs: [], coaches: [] };
+  let starters = [];
+  if (Array.isArray(sq.playingXi) && sq.playingXi.length) {
+    starters = sq.playingXi.filter(Boolean).map(p => ({
+      playerId: p.id,
+      name: p.name,
+      displayName: p.displayName || p.shortName || '',
+      shortName: p.shortName || p.displayName || '',
+      jersey: p.jersey || p.playernum || '',
+      position: p.matchPosition || p.position || 'ST',
+      photo: p.photo || null
+    }));
+  } else if (Array.isArray(sq.slots) && sq.slots.some(s => s && s.player)) {
+    starters = sq.slots.filter(s => s && s.player).map(s => ({
+      playerId: s.player.id,
+      name: s.player.name,
+      displayName: s.player.displayName || s.player.shortName || '',
+      shortName: s.player.shortName || s.player.displayName || '',
+      jersey: s.player.jersey || s.player.playernum || '',
+      position: s.player.matchPosition || s.player.position || s.role || 'ST',
+      photo: s.player.photo || null
+    }));
+  }
+
+  let subs = [];
+  if (Array.isArray(sq.bench) && sq.bench.length) {
+    subs = sq.bench.filter(Boolean).map(p => ({
+      playerId: p.id,
+      name: p.name,
+      displayName: p.displayName || p.shortName || '',
+      shortName: p.shortName || p.displayName || '',
+      jersey: p.jersey || p.playernum || '',
+      position: p.position || 'ST',
+      photo: p.photo || null
+    }));
+  } else if (Array.isArray(sq.subs)) {
+    subs = sq.subs.filter(Boolean).map(s => ({
+      playerId: s.id,
+      name: s.name,
+      displayName: s.displayName || s.shortName || '',
+      shortName: s.shortName || s.displayName || '',
+      jersey: s.jersey || s.playernum || '',
+      position: s.position || 'ST',
+      photo: s.photo || null
+    }));
+  }
+
+  let coaches = [];
+  if (Array.isArray(sq.management) && sq.management.length) {
+    coaches = sq.management.filter(Boolean).map(s => ({ staffId: s.id, name: s.name, role: s.role || 'Staff', photo: s.photo || null }));
+  } else if (Array.isArray(sq.staff) && sq.staff.length) {
+    coaches = sq.staff.filter(Boolean).map(s => ({ staffId: s.id, name: s.name, role: s.role || 'Staff', photo: s.photo || null }));
+  } else if (Array.isArray(teamObj.staff)) {
+    coaches = teamObj.staff.filter(Boolean).map(s => ({ staffId: s.id, name: s.name, role: s.role || 'Staff', photo: s.photo || null }));
+  }
+
+  return {
+    formation: sq.formation || '4-4-2',
+    starters,
+    subs,
+    coaches
+  };
+}
+
 function initTeamSquadData() {
+  teamSquadDataTeamId = curTeam ? curTeam.id : null;
   const sq = curTeam && curTeam.squad;
-  if (sq && (sq.playingXi || sq.slots || sq.subs || sq.staff || sq.outOfSquad || sq.resetCleared)) {
-    if (Array.isArray(sq.playingXi) && sq.playingXi.length) {
-      teamSquadData.playingXi = sq.playingXi.map(p => ({ ...p }));
+  if (sq && (sq.playingXi || sq.slots || sq.bench || sq.subs || sq.management || sq.staff || sq.outOfSquad || sq.resetCleared)) {
+    if (Array.isArray(sq.playingXi)) {
+      teamSquadData.playingXi = sq.playingXi.filter(Boolean).map(p => ({ ...p }));
     } else if (Array.isArray(sq.slots)) {
       teamSquadData.playingXi = sq.slots.map(s => s && s.player).filter(Boolean).map(p => ({
         id: p.id || ('pl_' + Math.random().toString(36).substr(2, 6)),
@@ -3283,8 +3408,8 @@ function initTeamSquadData() {
       teamSquadData.playingXi = [];
     }
 
-    if (Array.isArray(sq.bench) && sq.bench.length) {
-      teamSquadData.bench = sq.bench.map(p => ({ ...p }));
+    if (Array.isArray(sq.bench)) {
+      teamSquadData.bench = sq.bench.filter(Boolean).map(p => ({ ...p }));
     } else if (Array.isArray(sq.subs)) {
       teamSquadData.bench = sq.subs.filter(Boolean).map(p => ({
         id: p.id || ('pl_' + Math.random().toString(36).substr(2, 6)),
@@ -3299,14 +3424,14 @@ function initTeamSquadData() {
       teamSquadData.bench = [];
     }
 
-    if (Array.isArray(sq.outOfSquad) && sq.outOfSquad.length) {
-      teamSquadData.outOfSquad = sq.outOfSquad.map(p => ({ ...p }));
+    if (Array.isArray(sq.outOfSquad)) {
+      teamSquadData.outOfSquad = sq.outOfSquad.filter(Boolean).map(p => ({ ...p }));
     } else {
       teamSquadData.outOfSquad = [];
     }
 
-    if (Array.isArray(sq.management) && sq.management.length) {
-      teamSquadData.management = sq.management.map(s => ({ ...s }));
+    if (Array.isArray(sq.management)) {
+      teamSquadData.management = sq.management.filter(Boolean).map(s => ({ ...s }));
     } else if (Array.isArray(sq.staff)) {
       teamSquadData.management = sq.staff.filter(Boolean).map(s => ({
         id: s.id || ('stf_' + Math.random().toString(36).substr(2, 6)),
@@ -3325,67 +3450,38 @@ function initTeamSquadData() {
       teamSquadData.management = [];
     }
 
-    // Auto-detect any extra registered players belonging to this team not currently in XI, bench, or outOfSquad
+    // Include newly registered players from the team's registration pool into Out of Squad ONLY (never auto-build Playing XI or Bench)
     if (!sq.resetCleared) {
       const pool = (allPlayersCache && allPlayersCache.length)
         ? allPlayersCache.filter(p => curTeam && p.teamId === curTeam.id)
         : ((players && players.length) ? players.filter(p => curTeam && (!p.teamId || p.teamId === curTeam.id)) : []);
-
-      if (!teamSquadData.playingXi.length && !teamSquadData.bench.length && pool.length) {
-        teamSquadData.playingXi = pool.slice(0, 11).map(p => ({
-          id: p.id,
-          name: p.name,
-          displayName: p.displayName || p.shortName || '',
-          shortName: p.shortName || p.displayName || '',
-          jersey: p.jersey || p.playernum || '',
-          position: p.position || 'ST',
-          photo: p.photo || null
-        }));
-        teamSquadData.bench = pool.slice(11, 20).map(p => ({
-          id: p.id,
-          name: p.name,
-          displayName: p.displayName || p.shortName || '',
-          shortName: p.shortName || p.displayName || '',
-          jersey: p.jersey || p.playernum || '',
-          position: p.position || 'ST',
-          photo: p.photo || null
-        }));
-        teamSquadData.outOfSquad = pool.slice(20).map(p => ({
-          id: p.id,
-          name: p.name,
-          displayName: p.displayName || p.shortName || '',
-          shortName: p.shortName || p.displayName || '',
-          jersey: p.jersey || p.playernum || '',
-          position: p.position || 'ST',
-          photo: p.photo || null
-        }));
-      } else {
-        pool.forEach(p => {
-          const alreadyIncluded = [...teamSquadData.playingXi, ...teamSquadData.bench, ...teamSquadData.outOfSquad].some(x => {
-            const sameId = x.id && p.id && x.id === p.id;
-            const sameName = normalizePlayerIdentityName(x.name) === normalizePlayerIdentityName(p.name);
-            const sameJersey = (x.jersey && p.jersey && String(x.jersey).trim() === String(p.jersey).trim());
-            return sameId || sameName || sameJersey;
-          });
-          if (!alreadyIncluded) {
-            teamSquadData.outOfSquad.push({
-              id: p.id,
-              name: p.name,
-              displayName: p.displayName || p.shortName || '',
-              shortName: p.shortName || p.displayName || '',
-              jersey: p.jersey || p.playernum || '',
-              position: p.position || 'ST',
-              photo: p.photo || null
-            });
-          }
+      pool.forEach(p => {
+        const alreadyIncluded = [...teamSquadData.playingXi, ...teamSquadData.bench, ...teamSquadData.outOfSquad].some(x => {
+          const sameId = x.id && p.id && x.id === p.id;
+          const sameName = normalizePlayerIdentityName(x.name) === normalizePlayerIdentityName(p.name);
+          const sameJersey = (x.jersey && p.jersey && String(x.jersey).trim() === String(p.jersey).trim());
+          return sameId || sameName || sameJersey;
         });
-      }
+        if (!alreadyIncluded) {
+          teamSquadData.outOfSquad.push({
+            id: p.id,
+            name: p.name,
+            displayName: p.displayName || p.shortName || '',
+            shortName: p.shortName || p.displayName || '',
+            jersey: p.jersey || p.playernum || '',
+            position: p.position || 'ST',
+            photo: p.photo || null
+          });
+        }
+      });
     }
-
   } else {
+    // Fresh team without a saved squad: keep Playing XI & Bench strictly empty (never auto-slice fake XI)
     const fallbackPlayers = (players && players.length) ? players : allPlayersCache.filter(p => curTeam && p.teamId === curTeam.id);
-    if (fallbackPlayers && fallbackPlayers.length) {
-      teamSquadData.playingXi = fallbackPlayers.slice(0, 11).map(p => ({
+    teamSquadData = {
+      playingXi: [],
+      bench: [],
+      outOfSquad: (fallbackPlayers || []).map(p => ({
         id: p.id,
         name: p.name,
         displayName: p.displayName || p.shortName || '',
@@ -3393,34 +3489,14 @@ function initTeamSquadData() {
         jersey: p.jersey || p.playernum || '',
         position: p.position || 'ST',
         photo: p.photo || null
-      }));
-      teamSquadData.bench = fallbackPlayers.slice(11, 20).map(p => ({
-        id: p.id,
-        name: p.name,
-        displayName: p.displayName || p.shortName || '',
-        shortName: p.shortName || p.displayName || '',
-        jersey: p.jersey || p.playernum || '',
-        position: p.position || 'ST',
-        photo: p.photo || null
-      }));
-      teamSquadData.outOfSquad = fallbackPlayers.slice(20).map(p => ({
-        id: p.id,
-        name: p.name,
-        displayName: p.displayName || p.shortName || '',
-        shortName: p.shortName || p.displayName || '',
-        jersey: p.jersey || p.playernum || '',
-        position: p.position || 'ST',
-        photo: p.photo || null
-      }));
-      teamSquadData.management = (curTeam?.staff || []).map(s => ({
+      })),
+      management: (curTeam?.staff || []).map(s => ({
         id: s.id,
         name: s.name,
         role: s.role || 'Staff',
         photo: s.photo || null
-      }));
-    } else {
-      teamSquadData = { playingXi: [], bench: [], management: [], outOfSquad: [] };
-    }
+      }))
+    };
   }
 }
 
@@ -3428,7 +3504,7 @@ function renderSquadPlayingList() {
   const el = $('squad-content'); if (!el) return;
   if (!curTeam) return;
 
-  if (!teamSquadData.playingXi.length && !teamSquadData.bench.length && !teamSquadData.outOfSquad?.length) {
+  if (teamSquadDataTeamId !== curTeam.id) {
     initTeamSquadData();
   }
   if (!teamSquadData.outOfSquad) teamSquadData.outOfSquad = [];
@@ -3930,6 +4006,47 @@ function clearModalPhoto() {
   if (clearBtn) clearBtn.style.display = 'none';
 }
 
+async function propagateTeamSquadChanges(teamObj) {
+  if (!teamObj || !teamObj.id) return;
+  clearFormationLocalCaches();
+  if (typeof sendFormationSync === 'function') sendFormationSync();
+  if (typeof sendAdmFormationSync === 'function') sendAdmFormationSync(teamObj.id);
+  if (typeof sendPubFormationSync === 'function' && pvTeam?.id === teamObj.id) sendPubFormationSync();
+
+  // Keep any pre-match scheduled fixtures (0 events logged yet) synced in real time with Playing XI, Bench & Management
+  const syncedLineup = buildMatchLineupFromTeam(teamObj);
+  const scheduledTargets = (matches || []).filter(m =>
+    m && m.id &&
+    String(m.status || 'scheduled').toLowerCase() === 'scheduled' &&
+    (!Array.isArray(m.events) || !m.events.length) &&
+    (m.home?.teamId === teamObj.id || m.away?.teamId === teamObj.id)
+  );
+  for (const m of scheduledTargets) {
+    const updates = { updatedAt: new Date().toISOString() };
+    if (m.home?.teamId === teamObj.id) {
+      updates['home.lineup'] = syncedLineup;
+      if (m.home) m.home.lineup = syncedLineup;
+    }
+    if (m.away?.teamId === teamObj.id) {
+      updates['away.lineup'] = syncedLineup;
+      if (m.away) m.away.lineup = syncedLineup;
+    }
+    try {
+      await updateDoc(doc(db, 'matches', m.id), updates);
+    } catch (syncErr) {
+      console.warn('Could not auto-sync scheduled match lineup:', syncErr);
+    }
+    if (curMatch?.id === m.id) {
+      curMatch = { ...curMatch, ...m };
+      if (typeof renderMatchSheet === 'function') renderMatchSheet();
+    }
+    if (curLiveMatch?.id === m.id) {
+      curLiveMatch = { ...curLiveMatch, ...m };
+      if (typeof renderLiveMatchScreen === 'function') renderLiveMatchScreen();
+    }
+  }
+}
+
 async function persistTeamSquadNow(showToast = true) {
   if (!curTeam || !curTeam.id) {
     if (activeAdminPlayerTeamId) curTeam = teams.find(t => t.id === activeAdminPlayerTeamId);
@@ -4070,6 +4187,7 @@ async function persistTeamSquadNow(showToast = true) {
     }
 
     if (typeof refreshPlayersCache === 'function') refreshPlayersCache();
+    propagateTeamSquadChanges(curTeam).catch(() => { });
     if (showToast) {
       const existingToast = $('squad-save-toast');
       if (existingToast) existingToast.remove();
@@ -4837,7 +4955,7 @@ async function saveSquadPlayingList() {
     }
 
     if (typeof refreshPlayersCache === 'function') refreshPlayersCache();
-    if (typeof sendFormationSync === 'function') sendFormationSync();
+    await propagateTeamSquadChanges(curTeam);
     alert('✅ Squad & Playing List saved successfully!');
   } catch (e) {
     console.error('saveSquadPlayingList error:', e);
@@ -5468,11 +5586,12 @@ function flattenFormation(key) {
   return out;
 }
 function classifyPos(position) {
-  const code = String(posCode(position) || position || '').toUpperCase().trim();
-  if (code === 'GK' || code === 'GKP' || code === 'GOALKEEPER' || code === 'GOALIE' || code === 'KEEPER' || code === 'GOAL') return 'GK';
-  if (code === 'RB' || code === 'LB' || code === 'CB' || code === 'RWB' || code === 'LWB' || code === 'DEF' || code === 'FB' || code === 'WB' || code === 'CD' || code === 'SW' || code === 'LD' || code === 'RD' || code === 'DF' || code === 'DEFENDER' || code === 'DEFENSE' || code === 'DEFENCE') return 'DEF';
-  if (code === 'RW' || code === 'LW' || code === 'CF' || code === 'ST' || code === 'FWD' || code === 'FW' || code === 'SS' || code === 'ATT' || code === 'RF' || code === 'LF' || code === 'RS' || code === 'LS' || code === 'FORWARD' || code === 'ATTACKER' || code === 'ATTACK' || code === 'WINGER') return 'FWD';
-  if (code === 'CM' || code === 'CDM' || code === 'CAM' || code === 'RM' || code === 'LM' || code === 'MID' || code === 'DM' || code === 'AM' || code === 'MF' || code === 'MIDFIELDER' || code === 'MIDFIELD' || code === 'MC') return 'MID';
+  const raw = normalizePositionRaw(position);
+  const code = String(posCode(position) || raw || '').toUpperCase().trim();
+  if (code === 'GK' || code === 'GKP' || raw.includes('GOAL') || raw.includes('KEEP')) return 'GK';
+  if (['RB', 'LB', 'CB', 'RWB', 'LWB', 'DEF', 'FB', 'WB', 'CD', 'SW', 'LD', 'RD', 'DF', 'LCB', 'RCB'].includes(code) || raw.includes('DEFEND') || raw.includes('DEFENSE') || raw.includes('DEFENCE') || raw.includes('BACK')) return 'DEF';
+  if (['CM', 'CDM', 'CAM', 'RM', 'LM', 'RW', 'LW', 'MID', 'DM', 'AM', 'MF', 'MC', 'LCM', 'RCM', 'LDM', 'RDM', 'LAM', 'RAM'].includes(code) || raw.includes('MID') || raw.includes('WING')) return 'MID';
+  if (['CF', 'ST', 'FWD', 'FW', 'SS', 'ATT', 'RF', 'LF', 'RS', 'LS'].includes(code) || raw.includes('STRIK') || raw.includes('FORW') || raw.includes('ATTACK')) return 'FWD';
   return 'MID';
 }
 function toFBPositionCode(position) {
@@ -5683,13 +5802,8 @@ function buildFormationSyncPayload(targetTeam) {
     if (vState.ballPos) payload.ballPos = vState.ballPos;
     if (vState.formationKey) payload.visualizerFormation = vState.formationKey;
   }
-
-  try {
-    localStorage.setItem('ems_active_formation_payload', JSON.stringify(payload));
-    if (teams && teams.length) {
-      localStorage.setItem('ems_teams_list', JSON.stringify(teams.map(t => ({ id: t.id, name: t.name }))));
-    }
-  } catch (e) { }
+  payload.teamsList = (teams || []).map(t => ({ id: t.id, name: t.name }));
+  clearFormationLocalCaches();
 
   return payload;
 }
@@ -5703,11 +5817,14 @@ function buildMatchFormationSyncPayload(side, matchObj) {
   const sideData = m[targetSide] || {};
   const teamId = sideData.teamId;
   const teamObj = (teams && teams.find(t => t.id === teamId)) || null;
-  const lineup = sideData.lineup || {};
+  const rawLineup = sideData.lineup || {};
+  const lineup = typeof applySubEventsToLineup === 'function'
+    ? applySubEventsToLineup(rawLineup, m.events || [], targetSide)
+    : rawLineup;
   const formationKey = lineup.formation || (teamObj?.squad?.formation) || '4-4-2';
   const formationDef = FORMATIONS[formationKey] || null;
 
-  // Starters
+  // Starters (on-pitch XI, reflecting real-time subs)
   const rawStarters = Array.isArray(lineup.starters) ? lineup.starters : [];
   const starters = rawStarters.map(p => {
     if (!p) return null;
@@ -5739,6 +5856,16 @@ function buildMatchFormationSyncPayload(side, matchObj) {
     };
   }).filter(Boolean);
 
+  // Management & Staff
+  const rawManagement = (Array.isArray(lineup.coaches) && lineup.coaches.length)
+    ? lineup.coaches
+    : (teamObj?.squad?.management || teamObj?.squad?.staff || teamObj?.staff || []);
+  const management = rawManagement.filter(Boolean).map(s => ({
+    id: s.staffId || s.id || ('mg_' + String(Math.random()).slice(2, 8)),
+    name: s.name || '',
+    role: s.role || 'Staff'
+  }));
+
   const teamName = sideData.name || (targetSide === 'home' ? 'Home Team' : 'Away Team');
   const source = `Live Match: ${teamName} (${formationKey})`;
 
@@ -5747,6 +5874,7 @@ function buildMatchFormationSyncPayload(side, matchObj) {
     formationDef,
     starters,
     subs,
+    management,
     source,
     teamId: teamId || targetSide,
     teamName: teamName,
@@ -5754,34 +5882,16 @@ function buildMatchFormationSyncPayload(side, matchObj) {
     matchSide: targetSide
   };
 
-  if (!starters.some(Boolean)) {
-    if (teamObj && (teamObj.squad || (teamObj.players && teamObj.players.length))) {
-      const teamPayload = buildFormationSyncPayload(teamObj);
-      if (teamPayload && (teamPayload.starters?.some(Boolean) || teamPayload.players?.length)) {
-        return Object.assign({}, teamPayload, {
-          source: `Live Match: ${teamName} (${teamPayload.formation || formationKey})`,
-          teamId: teamId || targetSide,
-          teamName: teamName,
-          matchId: m.id,
-          matchSide: targetSide
-        });
-      }
-    }
-    const teamPlayers = teamId ? (allPlayersCache || []).filter(p => p.teamId === teamId) : [];
-    if (teamPlayers.length) {
-      payload.players = teamPlayers.map(p => {
-        const disp = String(p.displayName || p.shortName || getPlayerDisplayName(p) || p.name || '').trim();
-        return {
-          id: p.id || ('p_' + String(Math.random()).slice(2, 8)),
-          name: p.name || '',
-          displayName: disp,
-          shortName: disp,
-          number: p.jersey || p.number || p.playernum || '-',
-          position: toFBPositionCode(p.position)
-        };
+  if (!starters.some(Boolean) && teamObj && teamObj.squad) {
+    const teamPayload = buildFormationSyncPayload(teamObj);
+    if (teamPayload && teamPayload.starters?.length) {
+      return Object.assign({}, teamPayload, {
+        source: `Team Playing XI: ${teamName} (${teamPayload.formation || formationKey})`,
+        teamId: teamId || targetSide,
+        teamName: teamName,
+        matchId: m.id,
+        matchSide: targetSide
       });
-      delete payload.starters;
-      delete payload.subs;
     }
   }
 
@@ -5806,10 +5916,13 @@ function openFormationBuilderFullscreen() {
   _lastMatchVisualizerPayload = null;
   const selId = $('adm-formation-team-select')?.value;
   const targetTeam = (selId ? teams.find(t => t.id === selId) : null) || curTeam || (teams && teams.length ? teams[0] : null);
-  if (targetTeam) {
-    buildFormationSyncPayload(targetTeam);
+  clearFormationLocalCaches();
+  const payload = targetTeam ? buildFormationSyncPayload(targetTeam) : null;
+  const tidParam = targetTeam?.id ? `&teamId=${encodeURIComponent(targetTeam.id)}` : '';
+  const w = window.open(`formation-builder.html?v=98.0${tidParam}`, '_blank');
+  if (w && payload) {
+    try { w.name = JSON.stringify({ ffMatchPayload: payload }); } catch (e) { }
   }
-  window.open('formation-builder.html?v=85.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -5843,14 +5956,38 @@ function sendFrameChatSync() {
 
 let _visSaveTimer = null;
 
-window.addEventListener('message', e => {
+window.addEventListener('message', async e => {
   const d = e.data;
   if (!d || typeof d !== 'object') return;
   if (d.type === 'ff-ready' || d.type === 'ff-request-sync') {
+    clearFormationLocalCaches();
     const teamFrame = $('formation-builder-frame');
     const pubFrame = $('pv-formation-frame');
     const admFrame = $('adm-formation-frame');
+
+    const fetchLatestTeam = async (tid) => {
+      if (!tid || tid === 'home' || tid === 'away') return null;
+      if (d.type === 'ff-request-sync') {
+        try {
+          const snap = await getDoc(doc(db, 'teams', tid));
+          if (snap.exists()) {
+            const fresh = { id: snap.id, ...snap.data() };
+            const idx = teams.findIndex(t => t.id === tid);
+            if (idx >= 0) teams[idx] = fresh;
+            if (curTeam?.id === tid) {
+              curTeam = fresh;
+              initTeamSquadData();
+              renderSquadPlayingList();
+            }
+            return fresh;
+          }
+        } catch (err) { console.warn('Fresh team fetch failed:', err); }
+      }
+      return teams.find(t => t.id === tid) || null;
+    };
+
     if (teamFrame && e.source === teamFrame.contentWindow) {
+      if (curTeam?.id && d.type === 'ff-request-sync') await fetchLatestTeam(curTeam.id);
       sendFormationSync();
       return;
     }
@@ -5859,12 +5996,27 @@ window.addEventListener('message', e => {
       return;
     }
     if (admFrame && e.source === admFrame.contentWindow) {
-      sendAdmFormationSync();
+      const selId = $('adm-formation-team-select')?.value;
+      if (selId && d.type === 'ff-request-sync') await fetchLatestTeam(selId);
+      sendAdmFormationSync(selId);
       return;
     }
     if (e.source && (e.source !== window)) {
       if (d.side) {
         const targetMatch = (d.matchId && matches && matches.find(m => m.id === d.matchId)) || curMatch;
+        const sideTeamId = targetMatch?.[d.side]?.teamId || d.teamId;
+        if (d.type === 'ff-request-sync' && d.forceFresh && sideTeamId) {
+          const freshTeam = await fetchLatestTeam(sideTeamId);
+          if (freshTeam) {
+            const freshLineup = buildMatchLineupFromTeam(freshTeam);
+            if (targetMatch?.[d.side]) targetMatch[d.side].lineup = freshLineup;
+            const teamPayload = buildMatchFormationSyncPayload(d.side, targetMatch);
+            if (teamPayload) {
+              e.source.postMessage(Object.assign({ type: 'ff-sync' }, teamPayload), '*');
+              return;
+            }
+          }
+        }
         const matchPayload = targetMatch ? buildMatchFormationSyncPayload(d.side, targetMatch) : null;
         if (matchPayload) {
           e.source.postMessage(Object.assign({ type: 'ff-sync' }, matchPayload), '*');
@@ -5872,7 +6024,7 @@ window.addEventListener('message', e => {
         return;
       }
       if (d.teamId) {
-        const teamObj = teams && teams.find(t => t.id === d.teamId);
+        const teamObj = await fetchLatestTeam(d.teamId);
         if (teamObj) {
           e.source.postMessage(Object.assign({ type: 'ff-sync' }, buildFormationSyncPayload(teamObj)), '*');
           return;
@@ -5886,7 +6038,7 @@ window.addEventListener('message', e => {
         return;
       }
       const selId = $('adm-formation-team-select')?.value;
-      const targetTeam = (selId ? teams.find(t => t.id === selId) : null) || curTeam || (teams && teams.length ? teams[0] : null);
+      const targetTeam = (selId ? await fetchLatestTeam(selId) : null) || curTeam || (teams && teams.length ? teams[0] : null);
       if (targetTeam) {
         e.source.postMessage(Object.assign({ type: 'ff-sync' }, buildFormationSyncPayload(targetTeam)), '*');
       }
@@ -5898,15 +6050,39 @@ window.addEventListener('message', e => {
     sendAdmFormationSync(d.teamId);
   }
   if (d.type === 'ff-lineup-updated' && (d.starters || d.subs)) {
-    if (d.side) return;
-    const selId = $('adm-formation-team-select')?.value;
-    const targetTeam = (selId ? teams.find(t => t.id === selId) : null) || curTeam;
+    clearFormationLocalCaches();
+    if (d.side && d.matchId) {
+      const m = (matches && matches.find(x => x.id === d.matchId)) || curMatch;
+      if (m && m[d.side]) {
+        const nextLineup = {
+          ...(m[d.side].lineup || {}),
+          ...(d.formation ? { formation: d.formation } : {}),
+          starters: Array.isArray(d.starters) ? d.starters.filter(Boolean).map(p => ({
+            playerId: p.id, name: p.name, displayName: p.displayName || p.shortName || '', shortName: p.shortName || p.displayName || '',
+            jersey: p.number || p.jersey || '', position: p.position || 'ST'
+          })) : (m[d.side].lineup?.starters || []),
+          subs: Array.isArray(d.subs) ? d.subs.filter(Boolean).map(p => ({
+            playerId: p.id, name: p.name, displayName: p.displayName || p.shortName || '', shortName: p.shortName || p.displayName || '',
+            jersey: p.number || p.jersey || '', position: p.position || 'ST'
+          })) : (m[d.side].lineup?.subs || [])
+        };
+        m[d.side].lineup = nextLineup;
+        updateDoc(doc(db, 'matches', m.id), { [`${d.side}.lineup`]: nextLineup, updatedAt: new Date().toISOString() }).catch(() => { });
+        if (curMatch?.id === m.id) renderMatchSheet();
+        if (curLiveMatch?.id === m.id) renderLiveMatchScreen();
+      }
+      return;
+    }
+    const targetId = d.teamId || $('adm-formation-team-select')?.value;
+    const targetTeam = (targetId ? teams.find(t => t.id === targetId) : null) || curTeam;
     if (targetTeam && targetTeam.id) {
       if (!targetTeam.squad) targetTeam.squad = {};
       if (Array.isArray(d.starters)) {
         targetTeam.squad.playingXi = d.starters.filter(Boolean).map(p => ({
           id: p.id,
           name: p.name,
+          displayName: p.displayName || p.shortName || '',
+          shortName: p.shortName || p.displayName || '',
           jersey: p.number || p.jersey || '',
           position: p.position || 'ST'
         }));
@@ -5915,15 +6091,22 @@ window.addEventListener('message', e => {
         targetTeam.squad.bench = d.subs.filter(Boolean).map(p => ({
           id: p.id,
           name: p.name,
+          displayName: p.displayName || p.shortName || '',
+          shortName: p.shortName || p.displayName || '',
           jersey: p.number || p.jersey || '',
           position: p.position || 'ST'
         }));
+        targetTeam.squad.subs = targetTeam.squad.bench;
       }
-      try {
-        setDoc(doc(db, 'teams', targetTeam.id), { squad: targetTeam.squad }, { merge: true });
-      } catch (err) {
-        console.warn('Could not auto-persist visualizer lineup update:', err);
+      targetTeam.squad.updatedAt = new Date().toISOString();
+      if (curTeam?.id === targetTeam.id) {
+        curTeam.squad = targetTeam.squad;
+        initTeamSquadData();
+        renderSquadPlayingList();
       }
+      setDoc(doc(db, 'teams', targetTeam.id), { squad: targetTeam.squad }, { merge: true })
+        .then(() => propagateTeamSquadChanges(targetTeam))
+        .catch(err => console.warn('Could not auto-persist visualizer lineup update:', err));
     }
   }
   if (d.type === 'ff-height' && d.height) {
@@ -6994,89 +7177,65 @@ function openEditPlayerInSlot(section, index) {
   openM('m-pl-add-player');
 }
 
-function importTeamPlayingListToMatch() {
+async function importTeamPlayingListToMatch() {
   if (!curMatch || !amlSide) return;
   const sideData = amlSide === 'home' ? curMatch.home : curMatch.away;
   const teamId = sideData?.teamId;
-  const teamObj = teams.find(t => t.id === teamId);
+  let teamObj = teams.find(t => t.id === teamId);
+  if (teamId) {
+    try {
+      const tSnap = await getDoc(doc(db, 'teams', teamId));
+      if (tSnap.exists()) {
+        teamObj = { id: tSnap.id, ...tSnap.data() };
+        const tIdx = teams.findIndex(t => t.id === teamId);
+        if (tIdx >= 0) teams[tIdx] = teamObj;
+      }
+    } catch (err) { console.warn('Fresh team import notice:', err); }
+  }
   if (!teamObj || !teamObj.squad) {
     alert('No saved squad found for this team. Please configure and save the squad in the team dashboard first.');
     return;
   }
 
-  const sq = teamObj.squad;
-  amlFormation = sq.formation || '4-4-2';
+  const synced = buildMatchLineupFromTeam(teamObj);
+  amlFormation = synced.formation || '4-4-2';
   amlAside = formationTotal(amlFormation) || 11;
   const flat = flattenFormation(amlFormation);
 
-  if (Array.isArray(sq.playingXi) && sq.playingXi.length) {
-    amlSlots = flat.map((_, i) => {
-      const p = sq.playingXi[i];
-      if (p) {
-        return {
-          id: p.id,
-          name: p.name,
-          position: p.position || 'ST',
-          jersey: p.jersey || '',
-          photo: p.photo || null,
-          matchPosition: posCode(p.position)
-        };
-      }
-      return null;
-    });
-  } else {
-    amlSlots = flat.map((_, i) => {
-      if (sq.slots && sq.slots[i] && sq.slots[i].player) {
-        const sp = sq.slots[i].player;
-        return {
-          id: sp.id,
-          name: sp.name,
-          position: sp.position,
-          jersey: sp.jersey || '',
-          photo: sp.photo || null,
-          matchPosition: sp.matchPosition || posCode(sp.position)
-        };
-      }
-      return null;
-    });
-  }
-
-  if (Array.isArray(sq.bench) && sq.bench.length) {
-    amlSubs = sq.bench.map(p => ({
-      id: p.id,
+  amlSlots = flat.map((_, i) => {
+    const p = synced.starters[i];
+    if (!p) return null;
+    return {
+      id: p.playerId,
       name: p.name,
+      displayName: p.displayName || '',
+      shortName: p.shortName || '',
       position: p.position || 'ST',
       jersey: p.jersey || '',
-      photo: p.photo || null
-    }));
-  } else {
-    amlSubs = (sq.subs || []).map(sb => ({
-      id: sb.id,
-      name: sb.name,
-      position: sb.position,
-      jersey: sb.jersey || '',
-      photo: sb.photo || null
-    }));
-  }
+      photo: p.photo || null,
+      matchPosition: posCode(p.position)
+    };
+  });
 
-  if (Array.isArray(sq.management) && sq.management.length) {
-    amlStaff = sq.management.map(s => ({
-      id: s.id,
-      name: s.name,
-      role: s.role || 'Staff',
-      photo: s.photo || null
-    }));
-  } else {
-    amlStaff = (sq.staff || []).map(s => ({
-      id: s.id,
-      name: s.name,
-      role: s.role || 'Staff',
-      photo: s.photo || null
-    }));
-  }
+  amlSubs = (synced.subs || []).map(p => ({
+    id: p.playerId,
+    name: p.name,
+    displayName: p.displayName || '',
+    shortName: p.shortName || '',
+    position: p.position || 'ST',
+    jersey: p.jersey || '',
+    photo: p.photo || null
+  }));
+
+  amlStaff = (synced.coaches || []).map(s => ({
+    id: s.staffId,
+    name: s.name,
+    role: s.role || 'Staff',
+    photo: s.photo || null
+  }));
 
   renderAdjustLineupModal();
-  alert(`✅ Successfully imported squad from ${teamObj.name}!\nPlaying XI: ${amlSlots.filter(Boolean).length}, Bench: ${amlSubs.length}, Staff: ${amlStaff.length}`);
+  alert(`✅ Synced fresh squad from ${teamObj.name}!\nPlaying XI: ${amlSlots.filter(Boolean).length}, Bench: ${amlSubs.length}, Management: ${amlStaff.length}`);
 }
 
 function renderLineupModal() { renderFormationRow(); renderPitch(); renderPicker(); renderBench(); renderStaffPicker(); }
@@ -10683,78 +10842,14 @@ async function saveCreateMatch() {
     return;
   }
 
-  // Build initial lineups for app teams
-  let homeLineup = null;
-  if (homeTeamType === 'app' && homeTeamId) {
-    const t = teams.find(x => x.id === homeTeamId);
-    if (t && t.squad) {
-      let starters = [];
-      if (Array.isArray(t.squad.playingXi) && t.squad.playingXi.length) {
-        starters = t.squad.playingXi.map(p => ({ playerId: p.id, name: p.name, jersey: p.jersey || '', position: p.position || 'ST', photo: p.photo || null }));
-      } else {
-        starters = (t.squad.slots || []).map(s => s?.player ? { playerId: s.player.id, name: s.player.name, jersey: s.player.jersey || '', position: s.player.position || s.role, photo: s.player.photo || null } : null);
-      }
-
-      let subs = [];
-      if (Array.isArray(t.squad.bench) && t.squad.bench.length) {
-        subs = t.squad.bench.map(p => ({ playerId: p.id, name: p.name, jersey: p.jersey || '', position: p.position || 'ST', photo: p.photo || null }));
-      } else {
-        subs = (t.squad.subs || []).map(s => ({ playerId: s.id, name: s.name, jersey: s.jersey || '', position: s.position, photo: s.photo || null }));
-      }
-
-      let coaches = [];
-      if (Array.isArray(t.squad.management) && t.squad.management.length) {
-        coaches = t.squad.management.map(s => ({ staffId: s.id, name: s.name, role: s.role, photo: s.photo || null }));
-      } else {
-        coaches = (t.squad.staff || []).map(s => ({ staffId: s.id, name: s.name, role: s.role, photo: s.photo || null }));
-      }
-
-      homeLineup = {
-        formation: t.squad.formation || '4-4-2',
-        starters,
-        subs,
-        coaches
-      };
-    } else {
-      homeLineup = { formation: '4-4-2', starters: [], subs: [], coaches: [] };
-    }
-  }
-
-  let awayLineup = null;
-  if (awayTeamType === 'app' && awayTeamId) {
-    const t = teams.find(x => x.id === awayTeamId);
-    if (t && t.squad) {
-      let starters = [];
-      if (Array.isArray(t.squad.playingXi) && t.squad.playingXi.length) {
-        starters = t.squad.playingXi.map(p => ({ playerId: p.id, name: p.name, jersey: p.jersey || '', position: p.position || 'ST', photo: p.photo || null }));
-      } else {
-        starters = (t.squad.slots || []).map(s => s?.player ? { playerId: s.player.id, name: s.player.name, jersey: s.player.jersey || '', position: s.player.position || s.role, photo: s.player.photo || null } : null);
-      }
-
-      let subs = [];
-      if (Array.isArray(t.squad.bench) && t.squad.bench.length) {
-        subs = t.squad.bench.map(p => ({ playerId: p.id, name: p.name, jersey: p.jersey || '', position: p.position || 'ST', photo: p.photo || null }));
-      } else {
-        subs = (t.squad.subs || []).map(s => ({ playerId: s.id, name: s.name, jersey: s.jersey || '', position: s.position, photo: s.photo || null }));
-      }
-
-      let coaches = [];
-      if (Array.isArray(t.squad.management) && t.squad.management.length) {
-        coaches = t.squad.management.map(s => ({ staffId: s.id, name: s.name, role: s.role, photo: s.photo || null }));
-      } else {
-        coaches = (t.squad.staff || []).map(s => ({ staffId: s.id, name: s.name, role: s.role, photo: s.photo || null }));
-      }
-
-      awayLineup = {
-        formation: t.squad.formation || '4-4-2',
-        starters,
-        subs,
-        coaches
-      };
-    } else {
-      awayLineup = { formation: '4-4-2', starters: [], subs: [], coaches: [] };
-    }
-  }
+  // Build initial lineups directly from each team's saved Playing XI, Bench, Management & Formation
+  const buildSideLineup = (teamType, teamId) => {
+    if (teamType !== 'app' || !teamId) return null;
+    const t = teams.find(x => x.id === teamId);
+    return buildMatchLineupFromTeam(t);
+  };
+  let homeLineup = buildSideLineup(homeTeamType, homeTeamId);
+  let awayLineup = buildSideLineup(awayTeamType, awayTeamId);
 
   if (homeTeamType === 'ext') homeLineup = buildNewTeamMatchLineup('home');
   if (awayTeamType === 'ext') awayLineup = buildNewTeamMatchLineup('away');
@@ -13284,11 +13379,83 @@ function renderMatchSquad(side, sideData, teamObj) {
     }
   }
 
-  // Staff (removed from app display)
+  // Management & Staff synced from Team / Match lineup
   if (staffEl) {
-    staffEl.innerHTML = '';
+    if (!staff.length) {
+      staffEl.innerHTML = '<div style="padding:8px 12px;color:var(--mt);font-size:11.5px;font-style:italic;">No management listed</div>';
+    } else {
+      staffEl.innerHTML = staff.map(st => `
+        <div class="ms-player-item" style="cursor:default;">
+          <div class="ms-player-info">
+            <div class="ms-player-num" style="background:rgba(26,92,26,0.1);color:#1a5c1a;">🧑‍💼</div>
+            <div class="ms-player-details">
+              <div class="ms-player-name">${esc(st.name || 'Staff')}</div>
+              <div class="ms-player-pos">${esc(st.role || 'Management')}</div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
   }
 }
+
+async function syncMatchSideFromTeamXi(side) {
+  if (!curMatch) return;
+  const targetSide = side === 'away' ? 'away' : 'home';
+  const sideData = curMatch[targetSide] || {};
+  const teamId = sideData.teamId;
+  if (!teamId) {
+    alert('This side was added as an external opponent without a saved club team in Teams.');
+    return;
+  }
+
+  const hasSubEvents = (curMatch.events || []).some(e => e.team === targetSide && e.type === 'sub');
+  if (hasSubEvents) {
+    const ok = confirm('This side already has live substitutions logged. Replace the lineup with the fresh Playing XI, Bench & Management from Teams?');
+    if (!ok) return;
+  }
+
+  const btn = $(`ms-${targetSide}-sync-xi-btn`);
+  const origText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Syncing…'; }
+
+  try {
+    let teamObj = teams.find(t => t.id === teamId) || null;
+    const tSnap = await getDoc(doc(db, 'teams', teamId));
+    if (tSnap.exists()) {
+      teamObj = { id: tSnap.id, ...tSnap.data() };
+      const idx = teams.findIndex(t => t.id === teamId);
+      if (idx >= 0) teams[idx] = teamObj;
+    }
+    if (!teamObj || !teamObj.squad) {
+      alert('No saved Playing XI / Squad found for this team yet.');
+      return;
+    }
+
+    const lineup = buildMatchLineupFromTeam(teamObj);
+    const key = `${targetSide}.lineup`;
+    const updates = { [key]: lineup, updatedAt: new Date().toISOString() };
+    await updateDoc(doc(db, 'matches', curMatch.id), updates);
+
+    if (!curMatch[targetSide]) curMatch[targetSide] = {};
+    curMatch[targetSide].lineup = lineup;
+    curMatch.updatedAt = updates.updatedAt;
+    if (curLiveMatch && curLiveMatch.id === curMatch.id) {
+      if (!curLiveMatch[targetSide]) curLiveMatch[targetSide] = {};
+      curLiveMatch[targetSide].lineup = lineup;
+      if (typeof renderLiveMatchScreen === 'function') renderLiveMatchScreen();
+    }
+
+    clearFormationLocalCaches();
+    renderMatchSheet();
+    alert(`✅ Synced ${teamObj.name}!\nPlaying XI: ${lineup.starters.length}, Bench: ${lineup.subs.length}, Management: ${lineup.coaches.length}`);
+  } catch (e) {
+    alert('❌ Could not sync Playing XI: ' + (e.message || e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText || '🔄 Sync XI'; }
+  }
+}
+window.syncMatchSideFromTeamXi = syncMatchSideFromTeamXi;
 
 let activeMatchSheetTab = 'lineup';
 
@@ -14640,19 +14807,14 @@ async function saveAdjustedMatchLineup() {
 function openMatchFormationVisualizer(side) {
   if (!curMatch) return;
   const targetSide = side === 'away' ? 'away' : 'home';
+  clearFormationLocalCaches();
   const payload = buildMatchFormationSyncPayload(targetSide, curMatch);
   if (!payload) return;
 
   _lastMatchVisualizerPayload = payload;
 
-  try {
-    const matchKey = `ems_match_formation_${curMatch.id}_${targetSide}`;
-    localStorage.setItem(matchKey, JSON.stringify(payload));
-    localStorage.setItem('ems_active_formation_payload', JSON.stringify(payload));
-  } catch (e) { }
-
   const teamId = payload.teamId || '';
-  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=85.0`, '_blank');
+  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=98.0`, '_blank');
   if (w) {
     try { w.name = JSON.stringify({ ffMatchPayload: payload }); } catch (e) { }
     try { w.focus(); } catch (e) { }

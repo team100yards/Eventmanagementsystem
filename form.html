@@ -408,12 +408,28 @@ const DEFAULT_POS=['GK','RB','LB','CB','RWB','LWB','CDM','CM','CAM','RM','LM','R
 const POS_FULL={GK:'Goalkeeper',RB:'Right Back',LB:'Left Back',CB:'Centre Back',RWB:'Right Wing Back',LWB:'Left Wing Back',CDM:'Central Defensive Midfielder',CM:'Central Midfielder',CAM:'Central Attacking Midfielder',RM:'Right Midfielder',LM:'Left Midfielder',RW:'Right Winger',LW:'Left Winger',CF:'Centre Forward',ST:'Striker'};
 
 function posCode(position){
-  const key=String(position||'').trim().toUpperCase();
-  if(POS_FULL[key])return key;
-  const low=key.toLowerCase();
-  const map={'goalkeeper':'GK','keeper':'GK','gk':'GK','right back':'RB','rb':'RB','left back':'LB','lb':'LB','centre back':'CB','cb':'CB','right wing back':'RWB','rwb':'RWB','left wing back':'LWB','lwb':'LWB','defensive mid':'CDM','cdm':'CDM','central mid':'CM','cm':'CM','attacking mid':'CAM','cam':'CAM','right midfielder':'RM','rm':'RM','left midfielder':'LM','lm':'LM','right winger':'RW','rw':'RW','left winger':'LW','lw':'LW','centre forward':'CF','cf':'CF','striker':'ST','st':'ST'};
-  if(map[low])return map[low];
-  return key;
+  const raw=String(position||'').trim().toUpperCase().replace(/[^A-Z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+  if(POS_FULL[raw])return raw;
+  const compact=raw.replace(/\s+/g,'');
+  const map={
+    GK:'GK',GKP:'GK',GOALKEEPER:'GK',KEEPER:'GK',GOALIE:'GK',GOAL:'GK',STOPPER:'GK',
+    RB:'RB',RIGHTBACK:'RB',RIGHTDEFENDER:'RB',RD:'RB',RFB:'RB',DR:'RB',
+    LB:'LB',LEFTBACK:'LB',LEFTDEFENDER:'LB',LD:'LB',LFB:'LB',DL:'LB',
+    CB:'CB',CD:'CB',CENTREBACK:'CB',CENTERBACK:'CB',CENTRALDEFENDER:'CB',CENTREDEFENDER:'CB',CENTERDEFENDER:'CB',DEF:'CB',DF:'CB',DEFENDER:'CB',SW:'CB',SWEEPER:'CB',
+    RWB:'RWB',RIGHTWINGBACK:'RWB',
+    LWB:'LWB',LEFTWINGBACK:'LWB',
+    CDM:'CDM',DM:'CDM',DEFENSIVEMID:'CDM',DEFENSIVEMIDFIELDER:'CDM',HOLDINGMIDFIELDER:'CDM',
+    CM:'CM',MC:'CM',MF:'CM',MID:'CM',MIDFIELDER:'CM',CENTRALMID:'CM',CENTRALMIDFIELDER:'CM',CENTREMIDFIELDER:'CM',
+    CAM:'CAM',AM:'CAM',ATTACKINGMID:'CAM',ATTACKINGMIDFIELDER:'CAM',CENTRALATTACKINGMIDFIELDER:'CAM',PLAYMAKER:'CAM',
+    RM:'RM',RIGHTMID:'RM',RIGHTMIDFIELDER:'RM',
+    LM:'LM',LEFTMID:'LM',LEFTMIDFIELDER:'LM',
+    RW:'RW',RIGHTWING:'RW',RIGHTWINGER:'RW',WINGER:'RW',
+    LW:'LW',LEFTWING:'LW',LEFTWINGER:'LW',
+    CF:'CF',CENTREFORWARD:'CF',CENTERFORWARD:'CF',SECONDSTRIKER:'CF',SS:'CF',
+    ST:'ST',STRIKER:'ST',FW:'ST',FWD:'ST',FORWARD:'ST',ATT:'ST',ATTACKER:'ST',LF:'ST',RF:'ST',LS:'ST',RS:'ST'
+  };
+  if(map[compact])return map[compact];
+  return raw;
 }
 
 let teamId=null;
