@@ -13005,6 +13005,12 @@ async function persistMatchVoiceEvents(matchId, voiceEvents) {
       status: wasScheduled ? 'live' : (data.status || 'live'),
       updatedAt: new Date().toISOString()
     };
+    const homeHasSub = additions.some(ev => ev.type === 'sub' && ev.team === 'home');
+    const awayHasSub = additions.some(ev => ev.type === 'sub' && ev.team === 'away');
+    const nextHomeLineup = homeHasSub && data.home?.lineup ? applySubEventsToLineup(data.home.lineup, updatedEvents, 'home') : null;
+    const nextAwayLineup = awayHasSub && data.away?.lineup ? applySubEventsToLineup(data.away.lineup, updatedEvents, 'away') : null;
+    if (nextHomeLineup) updates['home.lineup'] = nextHomeLineup;
+    if (nextAwayLineup) updates['away.lineup'] = nextAwayLineup;
     if (wasScheduled && data.matchClock?.status !== 'running') {
       updates.matchClock = {
         status: 'running',
@@ -13018,8 +13024,8 @@ async function persistMatchVoiceEvents(matchId, voiceEvents) {
       added: additions,
       match: {
         id: matchId, ...data, events: updatedEvents,
-        home: { ...(data.home || {}), score: homeScore },
-        away: { ...(data.away || {}), score: awayScore },
+        home: { ...(data.home || {}), score: homeScore, ...(nextHomeLineup ? { lineup: nextHomeLineup } : {}) },
+        away: { ...(data.away || {}), score: awayScore, ...(nextAwayLineup ? { lineup: nextAwayLineup } : {}) },
         status: updates.status,
         ...(updates.matchClock ? { matchClock: updates.matchClock } : {}),
         updatedAt: updates.updatedAt
@@ -13031,6 +13037,7 @@ async function persistMatchVoiceEvents(matchId, voiceEvents) {
     if (idx >= 0) matches[idx] = outcome.match;
     else setMatchesArray([outcome.match, ...matches]);
     if (curMatch?.id === matchId) { curMatch = outcome.match; renderMatchSheet(); }
+    if (curLiveMatch?.id === matchId) { curLiveMatch = outcome.match; renderLiveMatchScreen(); }
     renderAdminMatches();
   }
   return outcome || { added: [], match: null };
@@ -13189,9 +13196,10 @@ function renderMatchSquad(side, sideData, teamObj) {
   const subsCnt = $(`ms-${side}-subs-cnt`);
   const staffCnt = $(`ms-${side}-staff-cnt`);
 
-  const starters = (sideData?.lineup?.starters || []).filter(Boolean);
-  const subs = (sideData?.lineup?.subs || []).filter(Boolean);
-  const staff = (sideData?.lineup?.coaches || []).filter(Boolean);
+  const effectiveLineup = applySubEventsToLineup(sideData?.lineup, curMatch?.events || [], side);
+  const starters = (effectiveLineup?.starters || []).filter(Boolean);
+  const subs = (effectiveLineup?.subs || []).filter(Boolean);
+  const staff = (effectiveLineup?.coaches || []).filter(Boolean);
 
   if (startersCnt) startersCnt.textContent = starters.length;
   if (subsCnt) subsCnt.textContent = subs.length;
@@ -13409,9 +13417,10 @@ function renderMatchTimeline() {
 }
 
 function findMatchPlayer(pidOrName, preferredSide, strictSide = false) {
-  if (!curMatch || !pidOrName) return null;
-  const allHome = [...(curMatch.home?.lineup?.starters || []), ...(curMatch.home?.lineup?.subs || [])].filter(Boolean);
-  const allAway = [...(curMatch.away?.lineup?.starters || []), ...(curMatch.away?.lineup?.subs || [])].filter(Boolean);
+  const m = curMatch || curLiveMatch;
+  if (!m || !pidOrName) return null;
+  const allHome = [...(m.home?.lineup?.starters || []), ...(m.home?.lineup?.subs || [])].filter(Boolean);
+  const allAway = [...(m.away?.lineup?.starters || []), ...(m.away?.lineup?.subs || [])].filter(Boolean);
   const matchFn = p => p.playerId === pidOrName || p.id === pidOrName || p.name === pidOrName;
   if (preferredSide === 'home') {
     const found = allHome.find(matchFn);
@@ -14039,31 +14048,11 @@ async function saveMatchEvent() {
     };
   }
 
-  // Real-time substitution swap: move subbed-IN bench player up to Starting XI and subbed-OUT starter down to Bench
+  // Real-time substitution swap: sync on-pitch XI & bench from sub events
   let swappedLineup = null;
-  if (!editingEventId && mevType === 'sub' && playerId && relatedPlayerId) {
-    const sideObj = match[mevTeam];
-    const curLineup = sideObj?.lineup;
-    if (curLineup && Array.isArray(curLineup.starters) && Array.isArray(curLineup.subs)) {
-      const nextStarters = [...curLineup.starters];
-      const nextSubs = [...curLineup.subs];
-      const matchFn = (p, targetId) => p && (p.playerId === targetId || p.id === targetId || p.name === targetId);
-      const outIdx = nextStarters.findIndex(p => matchFn(p, relatedPlayerId));
-      const inIdx = nextSubs.findIndex(p => matchFn(p, playerId));
-      if (outIdx >= 0 && inIdx >= 0) {
-        const outPlayer = nextStarters[outIdx];
-        const inPlayer = nextSubs[inIdx];
-        const slotPos = outPlayer.matchPosition || outPlayer.position || inPlayer.position;
-        nextStarters[outIdx] = Object.assign({}, inPlayer, { matchPosition: slotPos });
-        nextSubs[inIdx] = Object.assign({}, outPlayer);
-        swappedLineup = {
-          ...curLineup,
-          starters: nextStarters,
-          subs: nextSubs
-        };
-        updates[`${mevTeam}.lineup`] = swappedLineup;
-      }
-    }
+  if (mevType === 'sub' && match[mevTeam]?.lineup) {
+    swappedLineup = applySubEventsToLineup(match[mevTeam].lineup, updatedEvents, mevTeam);
+    updates[`${mevTeam}.lineup`] = swappedLineup;
   }
 
   try {
@@ -14086,7 +14075,7 @@ async function saveMatchEvent() {
       if (curLiveMatch.home) curLiveMatch.home.score = homeScore;
       if (curLiveMatch.away) curLiveMatch.away.score = awayScore;
       if (swappedLineup && curLiveMatch[mevTeam]) curLiveMatch[mevTeam].lineup = swappedLineup;
-      renderLiveTimeline();
+      renderLiveMatchScreen();
     }
 
     editingEventId = null;
@@ -14121,22 +14110,47 @@ async function deleteMatchEvent(eventId) {
     updatedAt: new Date().toISOString()
   };
 
+  // Reverse a deleted substitution swap on the lineup if both players are still swapped
+  let restoredLineup = null;
+  const evSide = targetEvent?.team;
+  if (targetEvent?.type === 'sub' && (evSide === 'home' || evSide === 'away') && match[evSide]?.lineup) {
+    const curLineup = match[evSide].lineup;
+    const nextStarters = [...(curLineup.starters || [])].filter(Boolean);
+    const nextSubs = [...(curLineup.subs || [])].filter(Boolean);
+    const inStarterIdx = nextStarters.findIndex(p => matchSidePlayer(p, targetEvent.playerId, targetEvent.playerName));
+    const outSubIdx = nextSubs.findIndex(p => matchSidePlayer(p, targetEvent.relatedPlayerId, targetEvent.relatedPlayerName));
+    const stillSubbed = updatedEvents.some(e => e.type === 'sub' && e.team === evSide && (matchSidePlayer({ playerId: e.playerId, name: e.playerName }, targetEvent.playerId, targetEvent.playerName)));
+    if (inStarterIdx >= 0 && outSubIdx >= 0 && !stillSubbed) {
+      const subbedInPlayer = nextStarters[inStarterIdx];
+      const subbedOutPlayer = nextSubs[outSubIdx];
+      const slotPos = subbedOutPlayer.position || subbedInPlayer.matchPosition || subbedInPlayer.position;
+      nextStarters[inStarterIdx] = { ...subbedOutPlayer, matchPosition: slotPos };
+      nextSubs[outSubIdx] = { ...subbedInPlayer };
+      delete nextSubs[outSubIdx].matchPosition;
+      restoredLineup = { ...curLineup, starters: nextStarters, subs: nextSubs };
+      updates[`${evSide}.lineup`] = restoredLineup;
+    }
+  }
+
   try {
     await updateDoc(doc(db, 'matches', match.id), updates);
     match.events = updatedEvents;
     if (match.home) match.home.score = homeScore;
     if (match.away) match.away.score = awayScore;
+    if (restoredLineup && match[evSide]) match[evSide].lineup = restoredLineup;
 
     if (curMatch && curMatch.id === match.id) {
       curMatch.events = updatedEvents;
       if (curMatch.home) curMatch.home.score = homeScore;
       if (curMatch.away) curMatch.away.score = awayScore;
+      if (restoredLineup && curMatch[evSide]) curMatch[evSide].lineup = restoredLineup;
     }
     if (curLiveMatch && curLiveMatch.id === match.id) {
       curLiveMatch.events = updatedEvents;
       if (curLiveMatch.home) curLiveMatch.home.score = homeScore;
       if (curLiveMatch.away) curLiveMatch.away.score = awayScore;
-      renderLiveTimeline();
+      if (restoredLineup && curLiveMatch[evSide]) curLiveMatch[evSide].lineup = restoredLineup;
+      renderLiveMatchScreen();
     }
 
     renderMatchSheet();
@@ -15127,7 +15141,7 @@ function renderLiveTimeline() {
       icon = '⚽';
       typeTag = 'GOAL';
       if (ev.relatedPlayerId) {
-        const assister = findMatchPlayer(ev.relatedPlayerId, ev.team);
+        const assister = findMatchPlayer(ev.relatedPlayerId, ev.team, true);
         if (assister) subText = `Assist: ${esc(assister.name)}`;
       }
     } else if (ev.type === 'own_goal') {
@@ -15152,8 +15166,8 @@ function renderLiveTimeline() {
       cardCls = 'sub';
       icon = '🔄';
       typeTag = 'SUB';
-      const subIn = findMatchPlayer(ev.playerId, ev.team) || { name: ev.playerName };
-      const subOff = findMatchPlayer(ev.relatedPlayerId, ev.team);
+      const subIn = findMatchPlayer(ev.playerId, ev.team, true) || { name: ev.playerName };
+      const subOff = findMatchPlayer(ev.relatedPlayerId, ev.team, true);
       const inNum = (subIn.jersey != null && subIn.jersey !== '') ? `#${subIn.jersey} ` : (subIn.number != null && subIn.number !== '' ? `#${subIn.number} ` : '');
       const outNum = (subOff && subOff.jersey != null && subOff.jersey !== '') ? `#${subOff.jersey} ` : (subOff && subOff.number != null && subOff.number !== '' ? `#${subOff.number} ` : '');
       subText = `🟢 In: ${esc(inNum)}${esc(subIn.name || ev.playerName)}${subOff ? ' · 🔴 Out: ' + esc(outNum) + esc(subOff.name) : ''}`;
@@ -15512,8 +15526,8 @@ function assignLivePitchPositions(starters, formationKey) {
       }
     }
     entries.forEach(e => {
-      e.x = Math.max(12, Math.min(88, e.x));
-      e.y = Math.max(12, Math.min(85, e.y));
+      e.x = Math.max(14, Math.min(86, e.x));
+      e.y = Math.max(13, Math.min(84, e.y));
     });
   }
 
@@ -15540,34 +15554,87 @@ function renderLiveJerseySvg(side, isGk) {
   `;
 }
 
+function matchSidePlayer(p, idVal, nameVal) {
+  if (!p) return false;
+  const pid = p.playerId || p.id || '';
+  if (pid && idVal && pid === idVal) return true;
+  const pname = String(p.name || '').trim().toLowerCase();
+  if (pname && nameVal && String(nameVal).trim().toLowerCase() === pname) return true;
+  if (pname && idVal && String(idVal).trim().toLowerCase() === pname) return true;
+  return false;
+}
+
+function applySubEventsToLineup(lineup, events, side) {
+  const baseLineup = lineup || {};
+  const starters = (Array.isArray(baseLineup.starters) ? baseLineup.starters : []).filter(Boolean).map(p => ({ ...p }));
+  const subs = (Array.isArray(baseLineup.subs) ? baseLineup.subs : []).filter(Boolean).map(p => ({ ...p }));
+  if (!Array.isArray(events) || !events.length) {
+    return { ...baseLineup, starters, subs };
+  }
+
+  const subEvents = events
+    .map((e, idx) => ({ e, idx }))
+    .filter(({ e }) => e && e.team === side && e.type === 'sub')
+    .sort((a, b) => {
+      const ma = typeof parseEventMinuteSortValue === 'function' ? parseEventMinuteSortValue(a.e.minute) : 999;
+      const mb = typeof parseEventMinuteSortValue === 'function' ? parseEventMinuteSortValue(b.e.minute) : 999;
+      return (ma - mb) || (a.idx - b.idx);
+    });
+
+  subEvents.forEach(({ e }) => {
+    const inId = e.playerId || null;
+    const inName = e.playerName || '';
+    const outId = e.relatedPlayerId || null;
+    const outName = e.relatedPlayerName || '';
+    if (!inId && !inName) return;
+
+    const inStarterIdx = starters.findIndex(p => matchSidePlayer(p, inId, inName));
+    const inSubIdx = subs.findIndex(p => matchSidePlayer(p, inId, inName));
+    const outStarterIdx = (outId || outName) ? starters.findIndex(p => matchSidePlayer(p, outId, outName)) : -1;
+
+    if (outStarterIdx >= 0 && inSubIdx >= 0) {
+      const outPlayer = starters[outStarterIdx];
+      const inPlayer = subs[inSubIdx];
+      const slotPos = outPlayer.matchPosition || outPlayer.position || inPlayer.position;
+      starters[outStarterIdx] = { ...inPlayer, matchPosition: slotPos };
+      subs[inSubIdx] = { ...outPlayer };
+    } else if (outStarterIdx >= 0 && inStarterIdx < 0 && inSubIdx < 0) {
+      const outPlayer = starters[outStarterIdx];
+      const slotPos = outPlayer.matchPosition || outPlayer.position || 'MID';
+      starters[outStarterIdx] = {
+        ...(inId ? { playerId: inId, id: inId } : {}),
+        name: inName || 'Sub',
+        jersey: '',
+        position: slotPos,
+        matchPosition: slotPos
+      };
+      subs.push({ ...outPlayer });
+    }
+  });
+
+  return { ...baseLineup, starters, subs };
+}
+
 function getLiveMatchPlayerBadges(events, side, player) {
   if (!player || !Array.isArray(events) || !events.length) return [];
-  const pid = player.playerId || player.id || '';
-  const pname = String(player.name || '').trim().toLowerCase();
-  const matchesPlayer = (idVal, nameVal) => {
-    if (pid && idVal && idVal === pid) return true;
-    if (pname && nameVal && String(nameVal).trim().toLowerCase() === pname) return true;
-    if (pname && idVal && String(idVal).trim().toLowerCase() === pname) return true;
-    return false;
-  };
   let goals = 0, assists = 0, ownGoals = 0, yellows = 0, reds = 0, subsIn = 0, subsOut = 0;
 
   events.forEach(e => {
     if (e.team !== side) return;
     if (e.type === 'goal') {
-      if (matchesPlayer(e.playerId, e.playerName)) goals++;
-      if (e.relatedPlayerId && matchesPlayer(e.relatedPlayerId, e.relatedPlayerName)) assists++;
+      if (matchSidePlayer(player, e.playerId, e.playerName)) goals++;
+      if (e.relatedPlayerId && matchSidePlayer(player, e.relatedPlayerId, e.relatedPlayerName)) assists++;
     } else if (e.type === 'assist') {
-      if (matchesPlayer(e.playerId, e.playerName)) assists++;
+      if (matchSidePlayer(player, e.playerId, e.playerName)) assists++;
     } else if (e.type === 'own_goal') {
-      if (matchesPlayer(e.playerId, e.playerName)) ownGoals++;
+      if (matchSidePlayer(player, e.playerId, e.playerName)) ownGoals++;
     } else if (e.type === 'yellow') {
-      if (matchesPlayer(e.playerId, e.playerName)) yellows++;
+      if (matchSidePlayer(player, e.playerId, e.playerName)) yellows++;
     } else if (e.type === 'red') {
-      if (matchesPlayer(e.playerId, e.playerName)) reds++;
+      if (matchSidePlayer(player, e.playerId, e.playerName)) reds++;
     } else if (e.type === 'sub') {
-      if (matchesPlayer(e.playerId, e.playerName)) subsIn++;
-      if (e.relatedPlayerId && matchesPlayer(e.relatedPlayerId, e.relatedPlayerName)) subsOut++;
+      if (matchSidePlayer(player, e.playerId, e.playerName)) subsIn++;
+      if ((e.relatedPlayerId || e.relatedPlayerName) && matchSidePlayer(player, e.relatedPlayerId, e.relatedPlayerName)) subsOut++;
     }
   });
 
@@ -15587,15 +15654,15 @@ function renderLivePitch() {
   const m = curLiveMatch;
   const side = livePitchSide;
   const sideData = side === 'home' ? m.home : m.away;
-  const lineup = sideData?.lineup;
+  const effectiveLineup = applySubEventsToLineup(sideData?.lineup, m.events || [], side);
 
-  const formationKey = lineup?.formation || '4-4-2';
+  const formationKey = effectiveLineup?.formation || '4-4-2';
   const formationBadge = $('as-active-formation');
   if (formationBadge) formationBadge.textContent = `${formationKey.toUpperCase()} FORMATION`;
 
   const layer = $('as-pitch-players-layer');
   if (layer) {
-    const starters = lineup?.starters || [];
+    const starters = effectiveLineup?.starters || [];
     const positioned = assignLivePitchPositions(starters, formationKey);
 
     layer.innerHTML = positioned.map((slot, i) => {
@@ -15607,15 +15674,17 @@ function renderLivePitch() {
 
       const badges = getLiveMatchPlayerBadges(m.events || [], side, p);
       const evBadges = badges.map(b => {
-        const tag = b.count > 1 ? `×${b.count}` : (b.cls === 'sub-in' ? 'IN' : '');
+        const tag = b.count > 1 ? `×${b.count}` : '';
         return `<span class="as-pin-ev" title="${esc(b.title)}">${b.icon}${tag}</span>`;
       }).join('');
 
       return `
         <div class="as-pin" style="left:${slot.x.toFixed(1)}%;top:${slot.y.toFixed(1)}%;">
-          <div class="as-pin-jersey">
-            ${renderLiveJerseySvg(side, isGk)}
-            <span class="as-pin-num">${esc(pNum)}</span>
+          <div class="as-pin-jersey-wrap">
+            <div class="as-pin-jersey">
+              ${renderLiveJerseySvg(side, isGk)}
+              <span class="as-pin-num">${esc(pNum)}</span>
+            </div>
             ${evBadges ? `<div class="as-pin-events">${evBadges}</div>` : ''}
           </div>
           <div class="as-pin-name">${esc(pName)}</div>
@@ -15625,8 +15694,8 @@ function renderLivePitch() {
     }).join('');
   }
 
-  // Render Bench Substitutes (full list, with player event badges)
-  const subs = (lineup?.subs || []).filter(Boolean);
+  // Render Bench Substitutes (full list with real-time swapped-out starters and all event badges)
+  const subs = (effectiveLineup?.subs || []).filter(Boolean);
   const subsCount = $('as-subs-count');
   if (subsCount) subsCount.textContent = subs.length;
 
@@ -15637,11 +15706,12 @@ function renderLivePitch() {
     } else {
       benchList.innerHTML = subs.map((s, idx) => {
         const badges = getLiveMatchPlayerBadges(m.events || [], side, s);
+        const isSubOut = badges.some(b => b.cls === 'sub-out');
         const badgesHtml = badges.length
           ? `<div class="as-bench-badges">${badges.map(b => `<span class="as-bench-ev-pill ${b.cls}" title="${esc(b.title)}">${esc(b.label)}</span>`).join('')}</div>`
           : '';
         return `
-          <div class="as-bench-item">
+          <div class="as-bench-item${isSubOut ? ' is-sub-out' : ''}">
             <div class="as-bench-num">${esc(s.jersey != null && s.jersey !== '' ? s.jersey : idx + 12)}</div>
             <div class="as-bench-name">${esc(s.name)}</div>
             ${badgesHtml}
@@ -15653,7 +15723,7 @@ function renderLivePitch() {
   }
 
   // Render Coaching Staff
-  const staff = lineup?.coaches || [];
+  const staff = effectiveLineup?.coaches || [];
   const staffCount = $('as-staff-count');
   if (staffCount) staffCount.textContent = staff.length;
 

@@ -7295,12 +7295,18 @@ textarea {
   aspect-ratio: 0.64;
   min-height: 540px;
   width: 100%;
-  background: linear-gradient(180deg, #114221 0%, #0d3419 100%);
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: repeating-linear-gradient(
+    180deg,
+    #165c2e 0%,
+    #165c2e 10%,
+    #0e401f 10%,
+    #0e401f 20%
+  );
+  border: 2px solid rgba(255, 255, 255, 0.4);
   border-radius: 16px;
   position: relative;
   overflow: hidden;
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6), 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 /* Field markings */
@@ -7382,6 +7388,15 @@ textarea {
   align-items: center;
   cursor: default;
   z-index: 10;
+  overflow: visible;
+}
+
+.as-pin-jersey-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
 }
 
 .as-pin-jersey {
@@ -7391,7 +7406,6 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
   transition: transform 0.15s ease;
 }
 
@@ -7399,6 +7413,7 @@ textarea {
   width: 100%;
   height: 100%;
   display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
 }
 
 .as-pin-num {
@@ -7453,25 +7468,33 @@ textarea {
 
 .as-pin-events {
   position: absolute;
-  top: -6px;
-  right: -10px;
+  top: -9px;
+  right: -13px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 2px;
-  max-width: 44px;
+  z-index: 25;
+  overflow: visible;
   pointer-events: none;
 }
 
 .as-pin-ev {
-  font-size: 10px;
-  line-height: 1;
-  background: rgba(11, 14, 20, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 19px;
+  background: #0f172a;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
   border-radius: 999px;
-  padding: 1px 3px;
   color: #ffffff;
   font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
 }
 
 @media(max-width: 640px) {
@@ -7487,6 +7510,19 @@ textarea {
   .as-pin-jersey {
     width: 36px;
     height: 31px;
+  }
+
+  .as-pin-events {
+    top: -7px;
+    right: -10px;
+  }
+
+  .as-pin-ev {
+    min-width: 17px;
+    height: 17px;
+    padding: 0 3px;
+    font-size: 10.5px;
+    line-height: 17px;
   }
 
   .as-pin-num {
@@ -7542,6 +7578,11 @@ textarea {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.as-bench-item.is-sub-out {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .as-bench-num {
