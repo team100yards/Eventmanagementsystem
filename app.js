@@ -1312,7 +1312,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=84.0', '_blank');
+  window.open('formation-builder.html?v=85.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1589,7 +1589,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=84.0';
+      f.src = 'formation-builder.html?v=85.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3120,7 +3120,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=84.0';
+      frame.src = 'formation-builder.html?v=85.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5807,7 +5807,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=84.0', '_blank');
+  window.open('formation-builder.html?v=85.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -13033,80 +13033,130 @@ function renderMatchSquad(side, sideData, teamObj) {
   }
 }
 
+let activeMatchSheetTab = 'lineup';
+
+function switchMatchSheetTab(tab) {
+  const valid = ['lineup', 'summary', 'report'];
+  const next = valid.includes(tab) ? tab : 'lineup';
+  activeMatchSheetTab = next;
+  valid.forEach(t => {
+    const btn = $(`ms-tab-btn-${t}`);
+    const panel = $(`ms-tab-${t}`);
+    if (btn) btn.classList.toggle('active', t === next);
+    if (panel) panel.classList.toggle('active', t === next);
+  });
+}
+window.switchMatchSheetTab = switchMatchSheetTab;
+
 function renderMatchTimeline() {
   const feedEl = $('ms-timeline-feed');
   if (!feedEl || !curMatch) return;
 
-  const events = [...(curMatch.events || [])].sort((a, b) => {
-    const minA = a.minute != null ? a.minute : 999;
-    const minB = b.minute != null ? b.minute : 999;
-    return minA - minB;
-  });
+  const events = [...(curMatch.events || [])].sort((a, b) => parseEventMinuteSortValue(a.minute) - parseEventMinuteSortValue(b.minute));
 
   if (!events.length) {
     feedEl.innerHTML = `
       <div style="background:var(--card2);border-radius:14px;padding:28px 16px;text-align:center;color:var(--mt);">
         <div style="font-size:30px;margin-bottom:6px;">⏱️</div>
         <div style="font-size:14px;font-weight:700;color:var(--tx);margin-bottom:4px;">No match events logged yet</div>
-        <p style="font-size:12px;margin-bottom:12px;">Click any player in the squads or use the button below to record goals, cards, and substitutions.</p>
+        <p style="font-size:12px;margin-bottom:12px;">Click any player in the Lineup tab or use the Log Event button to record goals, cards, and substitutions.</p>
         <button class="obtn" onclick="openAddEventModal()">➕ Log First Event</button>
       </div>`;
     return;
   }
 
-  feedEl.innerHTML = events.map(ev => {
-    const isHome = ev.team === 'home';
-    const teamName = isHome ? (curMatch.home?.name || 'Home') : (curMatch.away?.name || 'Away');
-    const minText = ev.minute != null ? `${ev.minute}'` : '—';
+  let runHome = 0;
+  let runAway = 0;
+  let firstHalfHome = 0, firstHalfAway = 0;
+  let secondHalfHome = 0, secondHalfAway = 0;
+  const firstHalfRows = [];
+  const secondHalfRows = [];
 
-    let icon = '⚽';
-    let titleText = `${esc(ev.playerName)} scored for ${esc(teamName)}`;
-    if (ev.type === 'goal') {
-      icon = '⚽';
-      titleText = `⚽ <strong>GOAL!</strong> ${esc(ev.playerName)} (${esc(teamName)})`;
-      if (ev.relatedPlayerId) {
-        const assister = findMatchPlayer(ev.relatedPlayerId);
-        if (assister) titleText += `<div style="font-size:12px;color:var(--mt);margin-top:2px;">👟 Assist: ${esc(assister.name)}</div>`;
+  const getShortPlayerLabel = (pid, fallbackName, side) => {
+    const pObj = pid ? findMatchPlayer(pid, side) : null;
+    return pObj ? (pObj.displayName || pObj.shortName || getPlayerDisplayName(pObj) || pObj.name) : (fallbackName || 'Player');
+  };
+
+  events.forEach(ev => {
+    const sortVal = parseEventMinuteSortValue(ev.minute);
+    const isFirstHalf = ev.minute != null && ev.minute !== '' && sortVal < 46;
+    const displaySide = getMatchEventDisplaySide(ev);
+    const isHomeSide = displaySide === 'home';
+    const minText = (ev.minute != null && ev.minute !== '') ? `${ev.minute}'` : '—';
+
+    if (ev.type === 'goal' || ev.type === 'own_goal') {
+      if (isHomeSide) {
+        runHome++;
+        if (isFirstHalf) firstHalfHome++; else secondHalfHome++;
+      } else {
+        runAway++;
+        if (isFirstHalf) firstHalfAway++; else secondHalfAway++;
       }
-    } else if (ev.type === 'own_goal') {
-      icon = '🔁';
-      const beneficiary = isHome ? (curMatch.away?.name || 'Away') : (curMatch.home?.name || 'Home');
-      titleText = `🔁 <strong>OWN GOAL:</strong> ${esc(ev.playerName)} (${esc(teamName)}) · Goal for ${esc(beneficiary)}`;
-    } else if (ev.type === 'assist') {
-      icon = '👟';
-      titleText = `👟 <strong>ASSIST:</strong> ${esc(ev.playerName)} (${esc(teamName)})`;
-    } else if (ev.type === 'yellow') {
-      icon = '🟨';
-      titleText = `🟨 <strong>YELLOW CARD:</strong> ${esc(ev.playerName)} (${esc(teamName)})`;
-    } else if (ev.type === 'red') {
-      icon = '🟥';
-      titleText = `🟥 <strong>RED CARD:</strong> ${esc(ev.playerName)} (${esc(teamName)})`;
-    } else if (ev.type === 'sub') {
-      icon = '🔄';
-      const subIn = findMatchPlayer(ev.playerId) || { name: ev.playerName };
-      const subOff = findMatchPlayer(ev.relatedPlayerId);
-      const inNum = (subIn.jersey != null && subIn.jersey !== '') ? `#${subIn.jersey} ` : (subIn.number != null && subIn.number !== '' ? `#${subIn.number} ` : '');
-      const outNum = (subOff && subOff.jersey != null && subOff.jersey !== '') ? `#${subOff.jersey} ` : (subOff && subOff.number != null && subOff.number !== '' ? `#${subOff.number} ` : '');
-      titleText = `🔄 <strong>SUBSTITUTION (${esc(teamName)}):</strong><br><span style="color:#1a5c1a;font-weight:700;">🟢 In: ${esc(inNum)}${esc(subIn.name || ev.playerName)}</span>${subOff ? `<br><span style="color:var(--red);font-weight:700;">🔴 Out: ${esc(outNum)}${esc(subOff.name)}</span>` : ''}`;
     }
 
-    const noteText = ev.note ? `<div class="timeline-sub-text"><em>Note: ${esc(ev.note)}</em></div>` : '';
+    let badgeHtml = '';
+    let contentHtml = '';
+    const mainName = esc(getShortPlayerLabel(ev.playerId, ev.playerName, ev.team));
 
-    return `
-      <div class="timeline-item">
-        <div class="timeline-min">${esc(minText)}</div>
-        <div class="timeline-ico">${icon}</div>
-        <div class="timeline-body">
-          <div class="timeline-main-text">${titleText}</div>
-          ${noteText}
+    if (ev.type === 'goal') {
+      badgeHtml = `<span class="fs-score-pill">${runHome} - ${runAway} <span>⚽</span></span>`;
+      const assisterName = ev.relatedPlayerId ? esc(getShortPlayerLabel(ev.relatedPlayerId, '', ev.team)) : '';
+      contentHtml = isHomeSide
+        ? `<span class="fs-min">${esc(minText)}</span>${badgeHtml}<span class="fs-player-main">${mainName}</span>${assisterName ? `<span class="fs-player-sub">(${assisterName})</span>` : ''}`
+        : `${assisterName ? `<span class="fs-player-sub">(${assisterName})</span>` : ''}<span class="fs-player-main">${mainName}</span>${badgeHtml}<span class="fs-min">${esc(minText)}</span>`;
+    } else if (ev.type === 'own_goal') {
+      badgeHtml = `<span class="fs-score-pill">${runHome} - ${runAway} <span style="color:#dc2626;">⚽</span></span>`;
+      contentHtml = isHomeSide
+        ? `<span class="fs-min">${esc(minText)}</span>${badgeHtml}<span class="fs-player-main">${mainName}</span><span class="fs-player-sub">(Own goal)</span>`
+        : `<span class="fs-player-sub">(Own goal)</span><span class="fs-player-main">${mainName}</span>${badgeHtml}<span class="fs-min">${esc(minText)}</span>`;
+    } else if (ev.type === 'yellow') {
+      badgeHtml = `<span class="fs-card-badge yellow" title="Yellow Card"></span>`;
+      contentHtml = isHomeSide
+        ? `<span class="fs-min">${esc(minText)}</span>${badgeHtml}<span class="fs-player-main">${mainName}</span>`
+        : `<span class="fs-player-main">${mainName}</span>${badgeHtml}<span class="fs-min">${esc(minText)}</span>`;
+    } else if (ev.type === 'red') {
+      badgeHtml = `<span class="fs-card-badge red" title="Red Card"></span>`;
+      contentHtml = isHomeSide
+        ? `<span class="fs-min">${esc(minText)}</span>${badgeHtml}<span class="fs-player-main">${mainName}</span>`
+        : `<span class="fs-player-main">${mainName}</span>${badgeHtml}<span class="fs-min">${esc(minText)}</span>`;
+    } else if (ev.type === 'sub') {
+      badgeHtml = `<span class="fs-sub-ico" title="Substitution">🔄</span>`;
+      const outName = ev.relatedPlayerId ? esc(getShortPlayerLabel(ev.relatedPlayerId, '', ev.team)) : '';
+      contentHtml = isHomeSide
+        ? `<span class="fs-min">${esc(minText)}</span>${badgeHtml}<span class="fs-player-main">${mainName}</span>${outName ? `<span class="fs-player-sub">${outName}</span>` : ''}`
+        : `${outName ? `<span class="fs-player-sub">${outName}</span>` : ''}<span class="fs-player-main">${mainName}</span>${badgeHtml}<span class="fs-min">${esc(minText)}</span>`;
+    } else {
+      badgeHtml = `<span>👟</span>`;
+      contentHtml = isHomeSide
+        ? `<span class="fs-min">${esc(minText)}</span>${badgeHtml}<span class="fs-player-main">${mainName}</span>`
+        : `<span class="fs-player-main">${mainName}</span>${badgeHtml}<span class="fs-min">${esc(minText)}</span>`;
+    }
+
+    const rowHtml = `
+      <div class="fs-event-row">
+        <div class="fs-event-side ${isHomeSide ? 'home' : 'away'}">
+          ${contentHtml}
         </div>
-        <div class="timeline-actions">
-          <button type="button" class="timeline-edit-btn" title="Edit / Correct event" onclick="openEditEventModal('${ev.id}')">✏️ Edit</button>
-          <button type="button" class="timeline-del-btn" title="Delete event" onclick="deleteMatchEvent('${ev.id}')">🗑️</button>
+        <div class="fs-row-actions">
+          <button type="button" class="timeline-edit-btn" style="padding:2px 6px;font-size:11px;" title="Edit event" onclick="openEditEventModal('${ev.id}')">✏️</button>
+          <button type="button" class="timeline-del-btn" style="padding:2px 6px;font-size:11px;" title="Delete event" onclick="deleteMatchEvent('${ev.id}')">🗑️</button>
         </div>
-      </div>
-    `;
-  }).join('');
+      </div>`;
+
+    if (isFirstHalf) firstHalfRows.push(rowHtml);
+    else secondHalfRows.push(rowHtml);
+  });
+
+  let html = '';
+  if (firstHalfRows.length || secondHalfRows.length) {
+    html += `<div class="fs-half-bar"><span>1ST HALF</span><span class="fs-half-score">${firstHalfHome} - ${firstHalfAway}</span></div>`;
+    html += firstHalfRows.length ? firstHalfRows.join('') : `<div style="padding:8px 12px;font-size:12px;color:var(--mt);">No 1st half events</div>`;
+  }
+  if (secondHalfRows.length) {
+    html += `<div class="fs-half-bar"><span>2ND HALF</span><span class="fs-half-score">${secondHalfHome} - ${secondHalfAway}</span></div>`;
+    html += secondHalfRows.join('');
+  }
+  feedEl.innerHTML = html;
 }
 
 function findMatchPlayer(pidOrName, preferredSide, strictSide = false) {
@@ -13740,11 +13790,39 @@ async function saveMatchEvent() {
     };
   }
 
+  // Real-time substitution swap: move subbed-IN bench player up to Starting XI and subbed-OUT starter down to Bench
+  let swappedLineup = null;
+  if (!editingEventId && mevType === 'sub' && playerId && relatedPlayerId) {
+    const sideObj = match[mevTeam];
+    const curLineup = sideObj?.lineup;
+    if (curLineup && Array.isArray(curLineup.starters) && Array.isArray(curLineup.subs)) {
+      const nextStarters = [...curLineup.starters];
+      const nextSubs = [...curLineup.subs];
+      const matchFn = (p, targetId) => p && (p.playerId === targetId || p.id === targetId || p.name === targetId);
+      const outIdx = nextStarters.findIndex(p => matchFn(p, relatedPlayerId));
+      const inIdx = nextSubs.findIndex(p => matchFn(p, playerId));
+      if (outIdx >= 0 && inIdx >= 0) {
+        const outPlayer = nextStarters[outIdx];
+        const inPlayer = nextSubs[inIdx];
+        const slotPos = outPlayer.matchPosition || outPlayer.position || inPlayer.position;
+        nextStarters[outIdx] = Object.assign({}, inPlayer, { matchPosition: slotPos });
+        nextSubs[inIdx] = Object.assign({}, outPlayer);
+        swappedLineup = {
+          ...curLineup,
+          starters: nextStarters,
+          subs: nextSubs
+        };
+        updates[`${mevTeam}.lineup`] = swappedLineup;
+      }
+    }
+  }
+
   try {
     await updateDoc(doc(db, 'matches', match.id), updates);
     match.events = updatedEvents;
     if (match.home) match.home.score = homeScore;
     if (match.away) match.away.score = awayScore;
+    if (swappedLineup && match[mevTeam]) match[mevTeam].lineup = swappedLineup;
     if (isTransitionToLive) match.status = 'live';
     if (updates.matchClock) match.matchClock = updates.matchClock;
 
@@ -13752,11 +13830,13 @@ async function saveMatchEvent() {
       curMatch.events = updatedEvents;
       if (curMatch.home) curMatch.home.score = homeScore;
       if (curMatch.away) curMatch.away.score = awayScore;
+      if (swappedLineup && curMatch[mevTeam]) curMatch[mevTeam].lineup = swappedLineup;
     }
     if (curLiveMatch && curLiveMatch.id === match.id) {
       curLiveMatch.events = updatedEvents;
       if (curLiveMatch.home) curLiveMatch.home.score = homeScore;
       if (curLiveMatch.away) curLiveMatch.away.score = awayScore;
+      if (swappedLineup && curLiveMatch[mevTeam]) curLiveMatch[mevTeam].lineup = swappedLineup;
       renderLiveTimeline();
     }
 
@@ -14309,7 +14389,7 @@ function openMatchFormationVisualizer(side) {
   } catch (e) { }
 
   const teamId = payload.teamId || '';
-  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=84.0`, '_blank');
+  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=85.0`, '_blank');
   if (w) {
     try { w.name = JSON.stringify({ ffMatchPayload: payload }); } catch (e) { }
     try { w.focus(); } catch (e) { }
