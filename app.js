@@ -1312,7 +1312,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=79.0', '_blank');
+  window.open('formation-builder.html?v=80.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1589,7 +1589,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=79.0';
+      f.src = 'formation-builder.html?v=80.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3120,7 +3120,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=79.0';
+      frame.src = 'formation-builder.html?v=80.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5795,7 +5795,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=79.0', '_blank');
+  window.open('formation-builder.html?v=80.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -12323,7 +12323,7 @@ function openOfficialMatchSheet() {
       if (ev.type === 'goal') {
         label = '⚽ GOAL';
         if (ev.relatedPlayerId) {
-          const assister = findMatchPlayer(ev.relatedPlayerId);
+          const assister = findMatchPlayer(ev.relatedPlayerId, ev.team);
           if (assister) detail = `Assist: ${assister.name}`;
         }
       } else if (ev.type === 'own_goal') {
@@ -12334,7 +12334,7 @@ function openOfficialMatchSheet() {
       else if (ev.type === 'red') label = '🟥 RED CARD';
       else if (ev.type === 'sub') {
         label = '🔄 SUBSTITUTION';
-        const subOff = ev.relatedPlayerId ? findMatchPlayer(ev.relatedPlayerId) : null;
+        const subOff = ev.relatedPlayerId ? findMatchPlayer(ev.relatedPlayerId, ev.team) : null;
         if (subOff) detail = `Out: ${subOff.name}`;
       } else if (ev.type === 'assist') label = '👟 ASSIST';
       if (ev.note) detail = detail ? `${detail} · ${ev.note}` : ev.note;
@@ -12456,6 +12456,7 @@ function openOfficialMatchSheet() {
 </body>
 </html>`);
   w.document.close();
+  try { w.focus(); } catch (e) { }
 }
 window.openOfficialMatchSheet = openOfficialMatchSheet;
 
@@ -13074,12 +13075,22 @@ function renderMatchTimeline() {
   }).join('');
 }
 
-function findMatchPlayer(pidOrName) {
+function findMatchPlayer(pidOrName, preferredSide, strictSide = false) {
   if (!curMatch || !pidOrName) return null;
-  const allHome = [...(curMatch.home?.lineup?.starters || []), ...(curMatch.home?.lineup?.subs || [])];
-  const allAway = [...(curMatch.away?.lineup?.starters || []), ...(curMatch.away?.lineup?.subs || [])];
-  const all = [...allHome, ...allAway].filter(Boolean);
-  return all.find(p => p.playerId === pidOrName || p.id === pidOrName || p.name === pidOrName) || null;
+  const allHome = [...(curMatch.home?.lineup?.starters || []), ...(curMatch.home?.lineup?.subs || [])].filter(Boolean);
+  const allAway = [...(curMatch.away?.lineup?.starters || []), ...(curMatch.away?.lineup?.subs || [])].filter(Boolean);
+  const matchFn = p => p.playerId === pidOrName || p.id === pidOrName || p.name === pidOrName;
+  if (preferredSide === 'home') {
+    const found = allHome.find(matchFn);
+    if (found || strictSide) return found || null;
+    return allAway.find(matchFn) || null;
+  }
+  if (preferredSide === 'away') {
+    const found = allAway.find(matchFn);
+    if (found || strictSide) return found || null;
+    return allHome.find(matchFn) || null;
+  }
+  return [...allHome, ...allAway].find(matchFn) || null;
 }
 
 async function setMatchStatus(newStatus, skipFutureDateConfirm = false) {
@@ -13535,7 +13546,7 @@ function setEventTeam(team) {
     const dispName = getPlayerDisplayName(p);
     const nameStr = (dispName && dispName !== fullName) ? `${fullName} (${dispName})` : fullName;
     const pos = posCode(p.position) || p.position || defaultRole;
-    return `<option value="${id}">${numPrefix}${esc(nameStr)} — ${esc(pos)}</option>`;
+    return `<option value="${esc(id)}" data-name="${esc(fullName)}">${numPrefix}${esc(nameStr)} — ${esc(pos)}</option>`;
   };
 
   if (pSel) {
@@ -13633,8 +13644,9 @@ async function saveMatchEvent() {
     }
   } else {
     playerId = pVal;
-    const found = findMatchPlayer(pVal);
-    playerName = found ? found.name : pVal;
+    const found = findMatchPlayer(pVal, mevTeam, true);
+    const optName = pSel?.options?.[pSel.selectedIndex]?.getAttribute('data-name') || '';
+    playerName = found ? found.name : (optName || pVal);
   }
 
   const minute = normalizeEventMinuteInput(minInp?.value);
@@ -14263,7 +14275,7 @@ async function deleteMatchEvent(eventId) {
     } catch (e) { }
 
     const teamId = payload.teamId || '';
-    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=79.0`, '_blank');
+    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=80.0`, '_blank');
   }
   window.openMatchFormationVisualizer = openMatchFormationVisualizer;
 
@@ -14730,7 +14742,7 @@ async function deleteMatchEvent(eventId) {
         icon = '⚽';
         typeTag = 'GOAL';
         if (ev.relatedPlayerId) {
-          const assister = findMatchPlayer(ev.relatedPlayerId);
+          const assister = findMatchPlayer(ev.relatedPlayerId, ev.team);
           if (assister) subText = `Assist: ${esc(assister.name)}`;
         }
       } else if (ev.type === 'own_goal') {
@@ -14755,8 +14767,8 @@ async function deleteMatchEvent(eventId) {
         cardCls = 'sub';
         icon = '🔄';
         typeTag = 'SUB';
-        const subIn = findMatchPlayer(ev.playerId) || { name: ev.playerName };
-        const subOff = findMatchPlayer(ev.relatedPlayerId);
+        const subIn = findMatchPlayer(ev.playerId, ev.team) || { name: ev.playerName };
+        const subOff = findMatchPlayer(ev.relatedPlayerId, ev.team);
         const inNum = (subIn.jersey != null && subIn.jersey !== '') ? `#${subIn.jersey} ` : (subIn.number != null && subIn.number !== '' ? `#${subIn.number} ` : '');
         const outNum = (subOff && subOff.jersey != null && subOff.jersey !== '') ? `#${subOff.jersey} ` : (subOff && subOff.number != null && subOff.number !== '' ? `#${subOff.number} ` : '');
         subText = `🟢 In: ${esc(inNum)}${esc(subIn.name || ev.playerName)}${subOff ? ' · 🔴 Out: ' + esc(outNum) + esc(subOff.name) : ''}`;
