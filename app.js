@@ -10085,7 +10085,7 @@ async function callDirectGoogleAiStudio(apiKey, contents, generationConfig = {})
   const parts = toDirectGoogleAiParts(contents);
   const models = Array.isArray(generationConfig?.preferredModels) && generationConfig.preferredModels.length
     ? generationConfig.preferredModels
-    : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    : ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
   const cleanCfg = { ...generationConfig };
   delete cleanCfg.preferredModels;
   delete cleanCfg.maxAttemptsPerModel;
@@ -10271,7 +10271,7 @@ async function requestRosterPhotoExtraction(prompt, image, schema, side) {
           responseMimeType: 'application/json',
           responseSchema: schema,
           thinkingConfig: { thinkingBudget: 0 },
-          preferredModels: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+          preferredModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash'],
           maxAttemptsPerModel: 2
         });
         return parseGeminiJsonObject(responseText);
