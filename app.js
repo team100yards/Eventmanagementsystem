@@ -15090,6 +15090,362 @@ function renderLiveTimeline() {
   `;
 }
 
+function parseExactPitchPosition(rawPos) {
+  const raw = String(rawPos || '').trim().toUpperCase();
+  const mapped = (typeof posCode === 'function' ? posCode(rawPos) : '') || '';
+  const c = String(mapped || raw).toUpperCase().replace(/[^A-Z]/g, '');
+
+  const table = {
+    GK: { code: 'GK', tier: 'GK', side: 'C', sideOrder: 0, wide: false },
+    GKP: { code: 'GK', tier: 'GK', side: 'C', sideOrder: 0, wide: false },
+    GOALKEEPER: { code: 'GK', tier: 'GK', side: 'C', sideOrder: 0, wide: false },
+    KEEPER: { code: 'GK', tier: 'GK', side: 'C', sideOrder: 0, wide: false },
+    GOALIE: { code: 'GK', tier: 'GK', side: 'C', sideOrder: 0, wide: false },
+    GOAL: { code: 'GK', tier: 'GK', side: 'C', sideOrder: 0, wide: false },
+
+    LB: { code: 'LB', tier: 'DEF', side: 'L', sideOrder: -2, wide: true },
+    LEFTBACK: { code: 'LB', tier: 'DEF', side: 'L', sideOrder: -2, wide: true },
+    LFB: { code: 'LB', tier: 'DEF', side: 'L', sideOrder: -2, wide: true },
+    LD: { code: 'LB', tier: 'DEF', side: 'L', sideOrder: -2, wide: true },
+
+    LWB: { code: 'LWB', tier: 'WB', side: 'L', sideOrder: -2, wide: true },
+    LEFTWINGBACK: { code: 'LWB', tier: 'WB', side: 'L', sideOrder: -2, wide: true },
+
+    LCB: { code: 'LCB', tier: 'DEF', side: 'LC', sideOrder: -1, wide: false },
+    LEFTCENTERBACK: { code: 'LCB', tier: 'DEF', side: 'LC', sideOrder: -1, wide: false },
+    LEFTCENTREBACK: { code: 'LCB', tier: 'DEF', side: 'LC', sideOrder: -1, wide: false },
+
+    CB: { code: 'CB', tier: 'DEF', side: 'C', sideOrder: 0, wide: false },
+    SW: { code: 'SW', tier: 'DEF', side: 'C', sideOrder: 0, wide: false },
+    SWEEPER: { code: 'SW', tier: 'DEF', side: 'C', sideOrder: 0, wide: false },
+    CD: { code: 'CB', tier: 'DEF', side: 'C', sideOrder: 0, wide: false },
+    CENTERBACK: { code: 'CB', tier: 'DEF', side: 'C', sideOrder: 0, wide: false },
+    CENTREBACK: { code: 'CB', tier: 'DEF', side: 'C', sideOrder: 0, wide: false },
+
+    RCB: { code: 'RCB', tier: 'DEF', side: 'RC', sideOrder: 1, wide: false },
+    RIGHTCENTERBACK: { code: 'RCB', tier: 'DEF', side: 'RC', sideOrder: 1, wide: false },
+    RIGHTCENTREBACK: { code: 'RCB', tier: 'DEF', side: 'RC', sideOrder: 1, wide: false },
+
+    DEF: { code: 'DEF', tier: 'DEF', side: 'G', sideOrder: 0, wide: false },
+    DEFENDER: { code: 'DEF', tier: 'DEF', side: 'G', sideOrder: 0, wide: false },
+    DEFENSE: { code: 'DEF', tier: 'DEF', side: 'G', sideOrder: 0, wide: false },
+    DEFENCE: { code: 'DEF', tier: 'DEF', side: 'G', sideOrder: 0, wide: false },
+    DF: { code: 'DEF', tier: 'DEF', side: 'G', sideOrder: 0, wide: false },
+    FB: { code: 'DEF', tier: 'DEF', side: 'G', sideOrder: 0, wide: false },
+
+    RB: { code: 'RB', tier: 'DEF', side: 'R', sideOrder: 2, wide: true },
+    RIGHTBACK: { code: 'RB', tier: 'DEF', side: 'R', sideOrder: 2, wide: true },
+    RFB: { code: 'RB', tier: 'DEF', side: 'R', sideOrder: 2, wide: true },
+    RD: { code: 'RB', tier: 'DEF', side: 'R', sideOrder: 2, wide: true },
+
+    RWB: { code: 'RWB', tier: 'WB', side: 'R', sideOrder: 2, wide: true },
+    RIGHTWINGBACK: { code: 'RWB', tier: 'WB', side: 'R', sideOrder: 2, wide: true },
+
+    LDM: { code: 'LDM', tier: 'CDM', side: 'LC', sideOrder: -1, wide: false },
+    CDM: { code: 'CDM', tier: 'CDM', side: 'C', sideOrder: 0, wide: false },
+    DM: { code: 'CDM', tier: 'CDM', side: 'C', sideOrder: 0, wide: false },
+    DEFENSIVEMID: { code: 'CDM', tier: 'CDM', side: 'C', sideOrder: 0, wide: false },
+    DEFENSIVEMIDFIELDER: { code: 'CDM', tier: 'CDM', side: 'C', sideOrder: 0, wide: false },
+    HOLDINGMID: { code: 'CDM', tier: 'CDM', side: 'C', sideOrder: 0, wide: false },
+    HOLDINGMIDFIELDER: { code: 'CDM', tier: 'CDM', side: 'C', sideOrder: 0, wide: false },
+    RDM: { code: 'RDM', tier: 'CDM', side: 'RC', sideOrder: 1, wide: false },
+
+    LM: { code: 'LM', tier: 'MID', side: 'L', sideOrder: -2, wide: true },
+    LEFTMID: { code: 'LM', tier: 'MID', side: 'L', sideOrder: -2, wide: true },
+    LEFTMIDFIELDER: { code: 'LM', tier: 'MID', side: 'L', sideOrder: -2, wide: true },
+    LEFTMIDFIELD: { code: 'LM', tier: 'MID', side: 'L', sideOrder: -2, wide: true },
+
+    LCM: { code: 'LCM', tier: 'MID', side: 'LC', sideOrder: -1, wide: false },
+    CM: { code: 'CM', tier: 'MID', side: 'C', sideOrder: 0, wide: false },
+    MC: { code: 'CM', tier: 'MID', side: 'C', sideOrder: 0, wide: false },
+    CENTRALMID: { code: 'CM', tier: 'MID', side: 'C', sideOrder: 0, wide: false },
+    CENTRALMIDFIELDER: { code: 'CM', tier: 'MID', side: 'C', sideOrder: 0, wide: false },
+    CENTERMID: { code: 'CM', tier: 'MID', side: 'C', sideOrder: 0, wide: false },
+    CENTERMIDFIELDER: { code: 'CM', tier: 'MID', side: 'C', sideOrder: 0, wide: false },
+    RCM: { code: 'RCM', tier: 'MID', side: 'RC', sideOrder: 1, wide: false },
+
+    MID: { code: 'MID', tier: 'MID', side: 'G', sideOrder: 0, wide: false },
+    MIDFIELDER: { code: 'MID', tier: 'MID', side: 'G', sideOrder: 0, wide: false },
+    MIDFIELD: { code: 'MID', tier: 'MID', side: 'G', sideOrder: 0, wide: false },
+    MF: { code: 'MID', tier: 'MID', side: 'G', sideOrder: 0, wide: false },
+
+    RM: { code: 'RM', tier: 'MID', side: 'R', sideOrder: 2, wide: true },
+    RIGHTMID: { code: 'RM', tier: 'MID', side: 'R', sideOrder: 2, wide: true },
+    RIGHTMIDFIELDER: { code: 'RM', tier: 'MID', side: 'R', sideOrder: 2, wide: true },
+    RIGHTMIDFIELD: { code: 'RM', tier: 'MID', side: 'R', sideOrder: 2, wide: true },
+
+    LAM: { code: 'LAM', tier: 'CAM', side: 'LC', sideOrder: -1, wide: false },
+    CAM: { code: 'CAM', tier: 'CAM', side: 'C', sideOrder: 0, wide: false },
+    AM: { code: 'CAM', tier: 'CAM', side: 'C', sideOrder: 0, wide: false },
+    ATTACKINGMID: { code: 'CAM', tier: 'CAM', side: 'C', sideOrder: 0, wide: false },
+    ATTACKINGMIDFIELDER: { code: 'CAM', tier: 'CAM', side: 'C', sideOrder: 0, wide: false },
+    RAM: { code: 'RAM', tier: 'CAM', side: 'RC', sideOrder: 1, wide: false },
+
+    LW: { code: 'LW', tier: 'WING', side: 'L', sideOrder: -2, wide: true },
+    LF: { code: 'LW', tier: 'WING', side: 'L', sideOrder: -2, wide: true },
+    LWF: { code: 'LW', tier: 'WING', side: 'L', sideOrder: -2, wide: true },
+    LEFTWING: { code: 'LW', tier: 'WING', side: 'L', sideOrder: -2, wide: true },
+    LEFTWINGER: { code: 'LW', tier: 'WING', side: 'L', sideOrder: -2, wide: true },
+    LEFTFORWARD: { code: 'LW', tier: 'WING', side: 'L', sideOrder: -2, wide: true },
+
+    RW: { code: 'RW', tier: 'WING', side: 'R', sideOrder: 2, wide: true },
+    RF: { code: 'RW', tier: 'WING', side: 'R', sideOrder: 2, wide: true },
+    RWF: { code: 'RW', tier: 'WING', side: 'R', sideOrder: 2, wide: true },
+    RIGHTWING: { code: 'RW', tier: 'WING', side: 'R', sideOrder: 2, wide: true },
+    RIGHTWINGER: { code: 'RW', tier: 'WING', side: 'R', sideOrder: 2, wide: true },
+    RIGHTFORWARD: { code: 'RW', tier: 'WING', side: 'R', sideOrder: 2, wide: true },
+
+    CF: { code: 'CF', tier: 'CF', side: 'C', sideOrder: 0, wide: false },
+    SS: { code: 'SS', tier: 'CF', side: 'C', sideOrder: 0, wide: false },
+    SECONDSTRIKER: { code: 'SS', tier: 'CF', side: 'C', sideOrder: 0, wide: false },
+    CENTERFORWARD: { code: 'CF', tier: 'CF', side: 'C', sideOrder: 0, wide: false },
+    CENTREFORWARD: { code: 'CF', tier: 'CF', side: 'C', sideOrder: 0, wide: false },
+
+    LS: { code: 'LS', tier: 'ST', side: 'LC', sideOrder: -1, wide: false },
+    RS: { code: 'RS', tier: 'ST', side: 'RC', sideOrder: 1, wide: false },
+    ST: { code: 'ST', tier: 'ST', side: 'C', sideOrder: 0, wide: false },
+    STRIKER: { code: 'ST', tier: 'ST', side: 'C', sideOrder: 0, wide: false },
+    FWD: { code: 'FWD', tier: 'ST', side: 'G', sideOrder: 0, wide: false },
+    FW: { code: 'FWD', tier: 'ST', side: 'G', sideOrder: 0, wide: false },
+    ATT: { code: 'FWD', tier: 'ST', side: 'G', sideOrder: 0, wide: false },
+    ATTACK: { code: 'FWD', tier: 'ST', side: 'G', sideOrder: 0, wide: false },
+    ATTACKER: { code: 'FWD', tier: 'ST', side: 'G', sideOrder: 0, wide: false },
+    FORWARD: { code: 'FWD', tier: 'ST', side: 'G', sideOrder: 0, wide: false },
+  };
+  if (table[c]) return table[c];
+  const grp = typeof classifyPos === 'function' ? classifyPos(rawPos) : 'MID';
+  if (grp === 'GK') return table.GK;
+  if (grp === 'DEF') return table.DEF;
+  if (grp === 'FWD') return table.FWD;
+  return table.MID;
+}
+
+function distributePitchBandX(items, minX, maxX) {
+  if (!items.length) return;
+  const sorted = [...items].sort((a, b) => (a.meta.sideOrder - b.meta.sideOrder) || (a.origIdx - b.origIdx));
+  const n = sorted.length;
+  if (n === 1) {
+    sorted[0].x = (minX + maxX) / 2;
+    return;
+  }
+  const span = maxX - minX;
+  sorted.forEach((item, idx) => {
+    item.x = minX + (span * idx) / (n - 1);
+  });
+}
+
+function assignLivePitchPositions(starters, formationKey) {
+  const flat = flattenFormation(formationKey);
+  const rawList = Array.isArray(starters) ? starters : [];
+  const entries = [];
+  rawList.forEach((p, idx) => {
+    if (!p) return;
+    const rawPos = p.matchPosition || p.position || p.role || flat[idx]?.role || 'MID';
+    const meta = parseExactPitchPosition(rawPos);
+    const displayPos = (typeof posCode === 'function' ? posCode(rawPos) : '') || meta.code;
+    entries.push({ player: p, origIdx: idx, meta, displayPos, x: 50, y: 50 });
+  });
+  if (!entries.length) {
+    return flat.map((slot, idx) => ({
+      player: null,
+      origIdx: idx,
+      meta: parseExactPitchPosition(slot.role),
+      displayPos: slot.role,
+      x: slot.x,
+      y: slot.y,
+    }));
+  }
+
+  const byTier = tier => entries.filter(e => e.meta.tier === tier);
+  const gks = byTier('GK');
+  const wbs = byTier('WB');
+  const defs = byTier('DEF');
+  const cdms = byTier('CDM');
+  const mids = byTier('MID');
+  const cams = byTier('CAM');
+  const wings = byTier('WING');
+  const cfs = byTier('CF');
+  const sts = byTier('ST');
+
+  // 1. Goalkeeper
+  distributePitchBandX(gks, 38, 62);
+  gks.forEach(e => { e.y = 85; });
+
+  // 2. Wingbacks & Back line
+  const leftWBs = wbs.filter(e => e.meta.side === 'L');
+  const rightWBs = wbs.filter(e => e.meta.side === 'R');
+  leftWBs.forEach((e, i) => { e.x = 15 + i * 10; e.y = 60; });
+  rightWBs.forEach((e, i) => { e.x = 85 - i * 10; e.y = 60; });
+
+  const leftFBs = defs.filter(e => e.meta.side === 'L');
+  const rightFBs = defs.filter(e => e.meta.side === 'R');
+  const centerDefs = defs.filter(e => e.meta.side !== 'L' && e.meta.side !== 'R');
+
+  leftFBs.forEach((e, i) => { e.x = 15 + i * 9; e.y = 70; });
+  rightFBs.forEach((e, i) => { e.x = 85 - i * 9; e.y = 70; });
+
+  const hasLeftDef = leftFBs.length > 0 || leftWBs.length > 0;
+  const hasRightDef = rightFBs.length > 0 || rightWBs.length > 0;
+  if (centerDefs.length) {
+    const defMinX = hasLeftDef ? (centerDefs.length >= 3 ? 29 : 37) : (centerDefs.length >= 3 ? 22 : 34);
+    const defMaxX = hasRightDef ? (centerDefs.length >= 3 ? 71 : 63) : (centerDefs.length >= 3 ? 78 : 66);
+    distributePitchBandX(centerDefs, defMinX, defMaxX);
+    centerDefs.forEach(e => { e.y = 71; });
+  }
+
+  // 3. Midfield (CDM / LM-CM-RM / CAM)
+  cdms.forEach(e => { e.y = 57; });
+  distributePitchBandX(cdms, cdms.length >= 3 ? 27 : 37, cdms.length >= 3 ? 73 : 63);
+
+  const leftMids = mids.filter(e => e.meta.side === 'L');
+  const rightMids = mids.filter(e => e.meta.side === 'R');
+  const centerMids = mids.filter(e => e.meta.side !== 'L' && e.meta.side !== 'R');
+
+  const wideMidY = (cams.length > 0 && centerMids.length === 0 && wings.length === 0) ? 34 : 43;
+  leftMids.forEach((e, i) => { e.x = 15 + i * 9; e.y = wideMidY; });
+  rightMids.forEach((e, i) => { e.x = 85 - i * 9; e.y = wideMidY; });
+
+  if (centerMids.length) {
+    const hasWideMid = leftMids.length > 0 || rightMids.length > 0;
+    const cmMinX = leftMids.length ? (centerMids.length >= 3 ? 30 : 37) : (hasWideMid ? 34 : (centerMids.length >= 3 ? 23 : 33));
+    const cmMaxX = rightMids.length ? (centerMids.length >= 3 ? 70 : 63) : (hasWideMid ? 66 : (centerMids.length >= 3 ? 77 : 67));
+    distributePitchBandX(centerMids, cmMinX, cmMaxX);
+    centerMids.forEach(e => { e.y = 43; });
+  }
+
+  if (cams.length) {
+    const camMinX = cams.length >= 3 ? 26 : 35;
+    const camMaxX = cams.length >= 3 ? 74 : 65;
+    distributePitchBandX(cams, camMinX, camMaxX);
+    cams.forEach(e => { e.y = 29; });
+  }
+
+  // 4. Forwards (Wings / CF / ST)
+  const leftWings = wings.filter(e => e.meta.side === 'L');
+  const rightWings = wings.filter(e => e.meta.side === 'R');
+  leftWings.forEach((e, i) => { e.x = 17 + i * 9; e.y = 21; });
+  rightWings.forEach((e, i) => { e.x = 83 - i * 9; e.y = 21; });
+
+  if (sts.length === 0 && cfs.length > 0) {
+    // CF leads the line when no ST is ahead
+    distributePitchBandX(cfs, cfs.length >= 3 ? 24 : 37, cfs.length >= 3 ? 76 : 63);
+    cfs.forEach(e => { e.y = 14; });
+  } else {
+    if (sts.length) {
+      const noWings = leftWings.length === 0 && rightWings.length === 0;
+      const stMinX = noWings && sts.length >= 3 ? 22 : (sts.length >= 3 ? 30 : 37);
+      const stMaxX = noWings && sts.length >= 3 ? 78 : (sts.length >= 3 ? 70 : 63);
+      distributePitchBandX(sts, stMinX, stMaxX);
+      sts.forEach(e => { e.y = 13; });
+    }
+    if (cfs.length) {
+      if (cams.length > 0 && sts.length === 1 && leftWings.length === 0 && rightWings.length === 0) {
+        // With ST + CF + CAM and no wingers, offset ST & CF into a strike pair
+        sts[0].x = 38;
+        sts[0].y = 14;
+        cfs[0].x = 62;
+        cfs[0].y = 16;
+      } else {
+        distributePitchBandX(cfs, 38, 62);
+        cfs.forEach(e => { e.y = cams.length > 0 ? 22 : 25; });
+      }
+    }
+  }
+
+  // 5. Final bounds & overlap de-confliction pass
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < entries.length; i++) {
+      for (let j = i + 1; j < entries.length; j++) {
+        const a = entries[i], b = entries[j];
+        const dx = Math.abs(a.x - b.x);
+        const dy = Math.abs(a.y - b.y);
+        if (dx < 16 && dy < 13) {
+          if (dy < 5) {
+            const firstLeft = (a.x < b.x) || (a.x === b.x && a.meta.sideOrder <= b.meta.sideOrder);
+            const leftItem = firstLeft ? a : b;
+            const rightItem = firstLeft ? b : a;
+            leftItem.x -= 4;
+            rightItem.x += 4;
+          } else {
+            const upper = a.y <= b.y ? a : b;
+            const lower = a.y <= b.y ? b : a;
+            upper.y -= 2;
+            lower.y += 2;
+          }
+        }
+      }
+    }
+    entries.forEach(e => {
+      e.x = Math.max(12, Math.min(88, e.x));
+      e.y = Math.max(12, Math.min(85, e.y));
+    });
+  }
+
+  return entries;
+}
+
+function renderLiveJerseySvg(side, isGk) {
+  let fill = '#16a34a', shade = '#14532d', trim = '#86efac';
+  if (isGk) {
+    fill = side === 'away' ? '#7c3aed' : '#d97706';
+    shade = side === 'away' ? '#4c1d95' : '#92400e';
+    trim = side === 'away' ? '#ddd6fe' : '#fde68a';
+  } else if (side === 'away') {
+    fill = '#0284c7';
+    shade = '#0c4a6e';
+    trim = '#7dd3fc';
+  }
+  return `
+    <svg viewBox="0 0 44 38" aria-hidden="true">
+      <path d="M13,4 L18,4 C19,8 25,8 26,4 L31,4 L41,11 L37,20 L32,17 L32,34 L12,34 L12,17 L7,20 L3,11 Z" fill="${fill}" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M12,17 L7,20 L3,11 L13,4 L15,12 Z M32,17 L37,20 L41,11 L31,4 L29,12 Z" fill="${shade}" opacity="0.55"/>
+      <path d="M17.5,4 Q22,9.5 26.5,4" fill="none" stroke="${trim}" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+  `;
+}
+
+function getLiveMatchPlayerBadges(events, side, player) {
+  if (!player || !Array.isArray(events) || !events.length) return [];
+  const pid = player.playerId || player.id || '';
+  const pname = String(player.name || '').trim().toLowerCase();
+  const matchesPlayer = (idVal, nameVal) => {
+    if (pid && idVal && idVal === pid) return true;
+    if (pname && nameVal && String(nameVal).trim().toLowerCase() === pname) return true;
+    if (pname && idVal && String(idVal).trim().toLowerCase() === pname) return true;
+    return false;
+  };
+  let goals = 0, assists = 0, ownGoals = 0, yellows = 0, reds = 0, subsIn = 0, subsOut = 0;
+
+  events.forEach(e => {
+    if (e.team !== side) return;
+    if (e.type === 'goal') {
+      if (matchesPlayer(e.playerId, e.playerName)) goals++;
+      if (e.relatedPlayerId && matchesPlayer(e.relatedPlayerId, e.relatedPlayerName)) assists++;
+    } else if (e.type === 'assist') {
+      if (matchesPlayer(e.playerId, e.playerName)) assists++;
+    } else if (e.type === 'own_goal') {
+      if (matchesPlayer(e.playerId, e.playerName)) ownGoals++;
+    } else if (e.type === 'yellow') {
+      if (matchesPlayer(e.playerId, e.playerName)) yellows++;
+    } else if (e.type === 'red') {
+      if (matchesPlayer(e.playerId, e.playerName)) reds++;
+    } else if (e.type === 'sub') {
+      if (matchesPlayer(e.playerId, e.playerName)) subsIn++;
+      if (e.relatedPlayerId && matchesPlayer(e.relatedPlayerId, e.relatedPlayerName)) subsOut++;
+    }
+  });
+
+  const badges = [];
+  if (goals > 0) badges.push({ cls: 'goal', icon: '⚽', count: goals, label: goals > 1 ? `⚽ ×${goals}` : '⚽', title: `${goals} Goal${goals > 1 ? 's' : ''}` });
+  if (assists > 0) badges.push({ cls: 'assist', icon: '👟', count: assists, label: assists > 1 ? `👟 ×${assists}` : '👟', title: `${assists} Assist${assists > 1 ? 's' : ''}` });
+  if (ownGoals > 0) badges.push({ cls: 'og', icon: '🔁', count: ownGoals, label: ownGoals > 1 ? `🔁 ×${ownGoals}` : '🔁 OG', title: 'Own Goal' });
+  if (yellows > 0) badges.push({ cls: 'yellow', icon: '🟨', count: yellows, label: yellows > 1 ? `🟨 ×${yellows}` : '🟨', title: `${yellows} Yellow Card${yellows > 1 ? 's' : ''}` });
+  if (reds > 0) badges.push({ cls: 'red', icon: '🟥', count: reds, label: '🟥', title: 'Red Card' });
+  if (subsIn > 0) badges.push({ cls: 'sub-in', icon: '🟢', count: subsIn, label: '🟢 IN', title: 'Subbed In' });
+  if (subsOut > 0) badges.push({ cls: 'sub-out', icon: '🔴', count: subsOut, label: '🔴 OUT', title: 'Subbed Out' });
+  return badges;
+}
+
 function renderLivePitch() {
   if (!curLiveMatch) return;
   const m = curLiveMatch;
@@ -15103,30 +15459,27 @@ function renderLivePitch() {
 
   const layer = $('as-pitch-players-layer');
   if (layer) {
-    const flat = flattenFormation(formationKey);
     const starters = lineup?.starters || [];
+    const positioned = assignLivePitchPositions(starters, formationKey);
 
-    layer.innerHTML = flat.map((slot, i) => {
-      const p = starters[i];
-      const pName = p ? p.name : slot.role;
-      const pNum = p ? (p.jersey != null && p.jersey !== '' ? p.jersey : (i + 1)) : (i + 1);
-      const pPos = p ? (posCode(p.position) || p.position || slot.role) : slot.role;
+    layer.innerHTML = positioned.map((slot, i) => {
+      const p = slot.player;
+      const pName = p ? (p.name || slot.displayPos) : slot.displayPos;
+      const pNum = p ? (p.jersey != null && p.jersey !== '' ? p.jersey : (slot.origIdx + 1)) : (i + 1);
+      const pPos = slot.displayPos || 'SUB';
+      const isGk = slot.meta.tier === 'GK';
 
-      // Event badges for this starter
-      const pEvents = p ? (m.events || []).filter(e => e.team === side && (e.playerId === p.playerId || e.playerName === p.name)) : [];
-      const hasGoal = pEvents.some(e => e.type === 'goal');
-      const hasYellow = pEvents.some(e => e.type === 'yellow');
-      const hasRed = pEvents.some(e => e.type === 'red');
-
-      let evBadges = '';
-      if (hasGoal) evBadges += '<span class="as-pin-ev">⚽</span>';
-      if (hasYellow) evBadges += '<span class="as-pin-ev">🟨</span>';
-      if (hasRed) evBadges += '<span class="as-pin-ev">🟥</span>';
+      const badges = getLiveMatchPlayerBadges(m.events || [], side, p);
+      const evBadges = badges.map(b => {
+        const tag = b.count > 1 ? `×${b.count}` : (b.cls === 'sub-in' ? 'IN' : '');
+        return `<span class="as-pin-ev" title="${esc(b.title)}">${b.icon}${tag}</span>`;
+      }).join('');
 
       return `
-        <div class="as-pin" style="left:${slot.x}%;top:${slot.y}%;">
-          <div class="as-pin-badge">
-            ${esc(pNum)}
+        <div class="as-pin" style="left:${slot.x.toFixed(1)}%;top:${slot.y.toFixed(1)}%;">
+          <div class="as-pin-jersey">
+            ${renderLiveJerseySvg(side, isGk)}
+            <span class="as-pin-num">${esc(pNum)}</span>
             ${evBadges ? `<div class="as-pin-events">${evBadges}</div>` : ''}
           </div>
           <div class="as-pin-name">${esc(pName)}</div>
@@ -15136,8 +15489,8 @@ function renderLivePitch() {
     }).join('');
   }
 
-  // Render Bench Substitutes
-  const subs = lineup?.subs || [];
+  // Render Bench Substitutes (full list, with player event badges)
+  const subs = (lineup?.subs || []).filter(Boolean);
   const subsCount = $('as-subs-count');
   if (subsCount) subsCount.textContent = subs.length;
 
@@ -15146,13 +15499,20 @@ function renderLivePitch() {
     if (!subs.length) {
       benchList.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:8px;">No substitutes listed for this side.</div>';
     } else {
-      benchList.innerHTML = subs.map((s, idx) => `
-        <div class="as-bench-item">
-          <div class="as-bench-num">${esc(s.jersey != null && s.jersey !== '' ? s.jersey : idx + 12)}</div>
-          <div class="as-bench-name">${esc(s.name)}</div>
-          <div class="as-bench-pos">${esc(posCode(s.position) || s.position || 'SUB')}</div>
-        </div>
-      `).join('');
+      benchList.innerHTML = subs.map((s, idx) => {
+        const badges = getLiveMatchPlayerBadges(m.events || [], side, s);
+        const badgesHtml = badges.length
+          ? `<div class="as-bench-badges">${badges.map(b => `<span class="as-bench-ev-pill ${b.cls}" title="${esc(b.title)}">${esc(b.label)}</span>`).join('')}</div>`
+          : '';
+        return `
+          <div class="as-bench-item">
+            <div class="as-bench-num">${esc(s.jersey != null && s.jersey !== '' ? s.jersey : idx + 12)}</div>
+            <div class="as-bench-name">${esc(s.name)}</div>
+            ${badgesHtml}
+            <div class="as-bench-pos">${esc(posCode(s.position) || s.position || 'SUB')}</div>
+          </div>
+        `;
+      }).join('');
     }
   }
 
@@ -15326,33 +15686,33 @@ function renderLiveTournament() {
   if (tableContainer) {
     tableContainer.innerHTML = `
       <div style="overflow-x:auto;">
-        <table class="stat-table" style="width:100%;color:#cbd5e1;">
+        <table class="as-standings-table">
           <thead>
-            <tr style="border-bottom:1px solid rgba(255,255,255,0.1);color:#94a3b8;font-size:11px;text-transform:uppercase;">
-              <th style="padding:8px 4px;text-align:center;width:30px;">#</th>
-              <th style="padding:8px;text-align:left;">Team</th>
-              <th style="padding:8px;text-align:center;">P</th>
-              <th style="padding:8px;text-align:center;">W</th>
-              <th style="padding:8px;text-align:center;">D</th>
-              <th style="padding:8px;text-align:center;">L</th>
-              <th style="padding:8px;text-align:center;">GD</th>
-              <th style="padding:8px;text-align:right;">PTS</th>
+            <tr>
+              <th style="text-align:center;width:32px;">#</th>
+              <th style="text-align:left;">Team</th>
+              <th style="text-align:center;">P</th>
+              <th style="text-align:center;">W</th>
+              <th style="text-align:center;">D</th>
+              <th style="text-align:center;">L</th>
+              <th style="text-align:center;">GD</th>
+              <th style="text-align:right;">PTS</th>
             </tr>
           </thead>
           <tbody>
             ${sortedTable.map((row, idx) => {
       const isMatchTeam = row.id === m.home?.teamId || row.id === m.away?.teamId;
-      const badge = row.logo ? `<img src="${esc(row.logo)}" style="width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px;" alt="">` : `<span style="margin-right:6px;">${row.emoji}</span>`;
+      const badge = row.logo ? `<img src="${esc(row.logo)}" style="width:20px;height:20px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">` : `<span style="flex-shrink:0;">${row.emoji}</span>`;
       return `
-                <tr style="border-bottom:1px solid rgba(255,255,255,0.05);${isMatchTeam ? 'background:rgba(34,197,94,0.1);font-weight:700;' : ''}">
-                  <td style="padding:8px 4px;text-align:center;color:#94a3b8;font-size:12px;">${idx + 1}</td>
-                  <td style="padding:8px;color:#fff;display:flex;align-items:center;">${badge}<span>${esc(row.name)}</span></td>
-                  <td style="padding:8px;text-align:center;">${row.played}</td>
-                  <td style="padding:8px;text-align:center;">${row.won}</td>
-                  <td style="padding:8px;text-align:center;">${row.drawn}</td>
-                  <td style="padding:8px;text-align:center;">${row.lost}</td>
-                  <td style="padding:8px;text-align:center;color:${row.gd > 0 ? '#4ade80' : (row.gd < 0 ? '#f87171' : '#cbd5e1')};">${row.gd > 0 ? '+' + row.gd : row.gd}</td>
-                  <td style="padding:8px;text-align:right;color:#22c55e;font-size:14px;font-weight:800;">${row.points}</td>
+                <tr class="${isMatchTeam ? 'is-match-team' : ''}">
+                  <td style="text-align:center;color:${isMatchTeam ? '#86efac' : '#94a3b8'};font-size:12px;">${idx + 1}</td>
+                  <td><div class="as-standings-team-cell">${badge}<span>${esc(row.name)}</span></div></td>
+                  <td style="text-align:center;">${row.played}</td>
+                  <td style="text-align:center;">${row.won}</td>
+                  <td style="text-align:center;">${row.drawn}</td>
+                  <td style="text-align:center;">${row.lost}</td>
+                  <td style="text-align:center;color:${row.gd > 0 ? '#4ade80' : (row.gd < 0 ? '#f87171' : '#e2e8f0')};">${row.gd > 0 ? '+' + row.gd : row.gd}</td>
+                  <td style="text-align:right;color:#4ade80;font-size:14px;font-weight:800;">${row.points}</td>
                 </tr>
               `;
     }).join('')}
