@@ -12163,9 +12163,10 @@ window.renderMatchStatsGallery = renderMatchStatsGallery;
 
 async function generateMatchReport() {
   if (!curMatch || matchReportGenerationBusy) return;
-  if (!appCheck) {
+  const hasDirectKey = !!(localStorage.getItem('ems_gemini_api_key') || '').trim();
+  if (!hasDirectKey && !appCheck) {
     const status = $('ms-report-status');
-    if (status) status.textContent = 'Firebase App Check must be configured before Gemini can generate reports.';
+    if (status) status.textContent = 'Save a free Google AI Studio API key (🔑 API Key) or configure Firebase App Check before generating reports.';
     openGeminiSettings();
     return;
   }
