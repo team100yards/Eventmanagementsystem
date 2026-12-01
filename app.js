@@ -14974,7 +14974,7 @@ function renderLiveTimeline() {
   const homeEvents = events.filter(e => getMatchEventDisplaySide(e) === 'home');
   const awayEvents = events.filter(e => getMatchEventDisplaySide(e) === 'away');
 
-  const isAdmin = (sessionStorage.getItem('fhq_session_active') === '1' || !!curUser);
+  const isAdmin = (sessionStorage.getItem('fhq_session_active') === '1' || localStorage.getItem('fhq_session_active') === '1' || !!(typeof window.CMSAuth !== 'undefined' && window.CMSAuth?.currentUser));
 
   function renderLiveEventItem(ev, side) {
     const isHome = side === 'home';
