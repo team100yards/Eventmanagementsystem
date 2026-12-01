@@ -123,6 +123,44 @@ function getMatchEventDisplaySide(event) {
   return raw;
 }
 
+function parseEventMinuteSortValue(minute) {
+  if (minute == null || minute === '') return 999;
+  const str = String(minute).trim();
+  const plusMatch = str.match(/^(\d+)\s*\+\s*(\d+)$/);
+  if (plusMatch) {
+    const base = parseInt(plusMatch[1], 10);
+    const added = parseInt(plusMatch[2], 10);
+    return base + (Math.min(99, added) / 100);
+  }
+  const n = Number(str);
+  return Number.isFinite(n) ? n : 999;
+}
+
+function normalizeEventMinuteInput(raw) {
+  const str = String(raw ?? '').trim().replace(/'/g, '');
+  if (!str) return null;
+  const plusMatch = str.match(/^(\d{1,3})\s*\+\s*(\d{1,2})$/);
+  if (plusMatch) {
+    return `${parseInt(plusMatch[1], 10)}+${parseInt(plusMatch[2], 10)}`;
+  }
+  const num = parseInt(str, 10);
+  return Number.isFinite(num) && num >= 0 ? num : str;
+}
+
+function formatLiveClockEventMinute(match) {
+  if (!match) return '';
+  const sec = getMatchElapsedSeconds(match);
+  if (sec <= 0) return '';
+  const period = match.matchClock?.period || '1H';
+  if (period === '1H' && sec > 2700) {
+    return `45+${Math.max(1, Math.ceil((sec - 2700) / 60))}`;
+  }
+  if (period === '2H' && sec > 5400) {
+    return `90+${Math.max(1, Math.ceil((sec - 5400) / 60))}`;
+  }
+  return Math.max(1, Math.ceil(sec / 60));
+}
+
 function countMatchGoalsFromEvents(events) {
   return (Array.isArray(events) ? events : []).filter(event => event.type === 'goal' || event.type === 'own_goal').length;
 }
@@ -1274,7 +1312,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=77.0', '_blank');
+  window.open('formation-builder.html?v=78.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1551,7 +1589,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=77.0';
+      f.src = 'formation-builder.html?v=78.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3082,7 +3120,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=77.0';
+      frame.src = 'formation-builder.html?v=78.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5757,7 +5795,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=77.0', '_blank');
+  window.open('formation-builder.html?v=78.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -11213,11 +11251,7 @@ function renderMatchSheet() {
 
 function renderMatchScoreboardEvents() {
   if (!curMatch) return;
-  const events = [...(curMatch.events || [])].sort((a, b) => {
-    const aMinute = a.minute == null ? 999 : Number(a.minute);
-    const bMinute = b.minute == null ? 999 : Number(b.minute);
-    return aMinute - bMinute;
-  });
+  const events = [...(curMatch.events || [])].sort((a, b) => parseEventMinuteSortValue(a.minute) - parseEventMinuteSortValue(b.minute));
   let totalKeyEvents = 0;
   ['home', 'away'].forEach(side => {
     const feed = $(`ms-${side}-events`);
@@ -11699,11 +11733,7 @@ function buildMatchReportEventLog(match) {
 function buildMatchReportPrompt(match, coachNotes, attachedPhotoCount = 0) {
   const home = match.home || {};
   const away = match.away || {};
-  const events = [...(match.events || [])].sort((a, b) => {
-    const aMin = a.minute == null ? 999 : Number(a.minute);
-    const bMin = b.minute == null ? 999 : Number(b.minute);
-    return aMin - bMin;
-  });
+  const events = [...(match.events || [])].sort((a, b) => parseEventMinuteSortValue(a.minute) - parseEventMinuteSortValue(b.minute));
   const derivedScore = getMatchScoreFromEvents(events);
   const homeGoals = derivedScore.home;
   const awayGoals = derivedScore.away;
@@ -12199,6 +12229,235 @@ function downloadMatchReportPDF() {
   printWindow.document.write(printContent);
   printWindow.document.close();
 }
+
+function openOfficialMatchSheet() {
+  if (!curMatch) return;
+  const m = curMatch;
+  const home = m.home || {};
+  const away = m.away || {};
+  const derivedScore = getMatchScoreFromEvents(m.events);
+  const hScore = home.score != null ? home.score : derivedScore.home;
+  const aScore = away.score != null ? away.score : derivedScore.away;
+  const tourney = tournaments.find(t => t.id === m.tournamentId);
+  const events = [...(m.events || [])].sort((a, b) => parseEventMinuteSortValue(a.minute) - parseEventMinuteSortValue(b.minute));
+  const mc = m.matchClock || {};
+  const stoppage1 = Math.max(0, parseInt(mc.stoppage1H, 10) || 0);
+  const stoppage2 = Math.max(0, parseInt(mc.stoppage2H, 10) || 0);
+
+  const buildPlayerBadges = (p, side) => {
+    if (!p) return '';
+    const pid = p.playerId || p.id;
+    const pName = p.name || '';
+    const pEvents = events.filter(e => e.team === side && ((pid && e.playerId === pid) || (pName && e.playerName === pName)));
+    const icons = [];
+    pEvents.forEach(e => {
+      if (e.type === 'goal') icons.push(`⚽${e.minute != null ? e.minute + "'" : ''}`);
+      else if (e.type === 'own_goal') icons.push(`🔁OG${e.minute != null ? ' ' + e.minute + "'" : ''}`);
+      else if (e.type === 'yellow') icons.push(`🟨${e.minute != null ? e.minute + "'" : ''}`);
+      else if (e.type === 'red') icons.push(`🟥${e.minute != null ? e.minute + "'" : ''}`);
+    });
+    return icons.join(' ');
+  };
+
+  const renderTeamBlock = (sideData, sideLabel, sideKey) => {
+    const lineup = sideData.lineup || {};
+    const starters = Array.isArray(lineup.starters) ? lineup.starters.filter(Boolean) : [];
+    const subs = Array.isArray(lineup.subs) ? lineup.subs.filter(Boolean) : [];
+    const coaches = Array.isArray(lineup.coaches) ? lineup.coaches.filter(Boolean) : [];
+    const formation = lineup.formation || '—';
+
+    const starterRows = starters.length
+      ? starters.map((p, idx) => `
+        <tr>
+          <td class="num">${esc(p.jersey || p.number || (idx + 1))}</td>
+          <td><strong>${esc(p.displayName || p.shortName || p.name || 'Player')}</strong></td>
+          <td class="pos">${esc(p.matchPosition || p.position || '—')}</td>
+          <td class="ev">${esc(buildPlayerBadges(p, sideKey))}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="4" class="empty">No starting XI recorded</td></tr>`;
+
+    const subRows = subs.length
+      ? subs.map(p => `
+        <tr>
+          <td class="num">${esc(p.jersey || p.number || '—')}</td>
+          <td>${esc(p.displayName || p.shortName || p.name || 'Sub')}</td>
+          <td class="pos">${esc(p.position || '—')}</td>
+          <td class="ev">${esc(buildPlayerBadges(p, sideKey))}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="4" class="empty">No substitutes recorded</td></tr>`;
+
+    const coachText = coaches.length
+      ? coaches.map(c => `${esc(c.name || '')}${c.role ? ' (' + esc(c.role) + ')' : ''}`).join(', ')
+      : '—';
+
+    return `
+      <div class="team-col">
+        <div class="team-head">
+          <div>
+            <div class="team-tag">${sideLabel}</div>
+            <div class="team-name">${esc(sideData.name || sideLabel)}</div>
+          </div>
+          <div class="formation-pill">Formation: ${esc(formation)}</div>
+        </div>
+        <div class="sub-head">Starting XI (${starters.length})</div>
+        <table class="sheet-table">
+          <thead><tr><th>#</th><th>Player</th><th>Pos</th><th>Events</th></tr></thead>
+          <tbody>${starterRows}</tbody>
+        </table>
+        <div class="sub-head">Substitutes (${subs.length})</div>
+        <table class="sheet-table">
+          <thead><tr><th>#</th><th>Player</th><th>Pos</th><th>Events</th></tr></thead>
+          <tbody>${subRows}</tbody>
+        </table>
+        <div class="staff-line"><strong>Coaching / Staff:</strong> ${coachText}</div>
+      </div>`;
+  };
+
+  const eventRows = events.length
+    ? events.map(ev => {
+      const displaySide = getMatchEventDisplaySide(ev);
+      const teamName = displaySide === 'home' ? (home.name || 'Home') : (away.name || 'Away');
+      const minText = ev.minute != null && ev.minute !== '' ? `${ev.minute}'` : '—';
+      let label = String(ev.type || '').toUpperCase().replace('_', ' ');
+      let detail = '';
+      if (ev.type === 'goal') {
+        label = '⚽ GOAL';
+        if (ev.relatedPlayerId) {
+          const assister = findMatchPlayer(ev.relatedPlayerId);
+          if (assister) detail = `Assist: ${assister.name}`;
+        }
+      } else if (ev.type === 'own_goal') {
+        label = '🔁 OWN GOAL';
+        const conceding = ev.team === 'home' ? (home.name || 'Home') : (away.name || 'Away');
+        detail = `Conceded by ${conceding}`;
+      } else if (ev.type === 'yellow') label = '🟨 YELLOW CARD';
+      else if (ev.type === 'red') label = '🟥 RED CARD';
+      else if (ev.type === 'sub') {
+        label = '🔄 SUBSTITUTION';
+        const subOff = ev.relatedPlayerId ? findMatchPlayer(ev.relatedPlayerId) : null;
+        if (subOff) detail = `Out: ${subOff.name}`;
+      } else if (ev.type === 'assist') label = '👟 ASSIST';
+      if (ev.note) detail = detail ? `${detail} · ${ev.note}` : ev.note;
+      return `
+        <tr>
+          <td class="num"><strong>${esc(minText)}</strong></td>
+          <td>${esc(teamName)}</td>
+          <td>${esc(label)}</td>
+          <td><strong>${esc(ev.playerName || 'Player')}</strong></td>
+          <td>${esc(detail || '—')}</td>
+        </tr>`;
+    }).join('')
+    : `<tr><td colspan="5" class="empty">No match events recorded.</td></tr>`;
+
+  const statusText = m.status === 'final' ? 'FULL TIME' : (m.status === 'live' ? 'LIVE / IN PROGRESS' : 'SCHEDULED');
+  const matchTitle = `${home.name || 'Home'} vs ${away.name || 'Away'}`;
+
+  const w = window.open('', '_blank');
+  if (!w) {
+    alert('Please allow pop-ups to view the Official Match Sheet.');
+    return;
+  }
+
+  w.document.open();
+  w.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${esc(matchTitle)} — Official Match Sheet</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', -apple-system, sans-serif; color: #111827; background: #f3f4f6; margin: 0; padding: 18px; font-size: 10pt; line-height: 1.4; }
+    .toolbar { max-width: 920px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
+    .toolbar button { padding: 8px 16px; border-radius: 6px; border: 1px solid #1a5c1a; background: #1a5c1a; color: #fff; font-weight: 700; cursor: pointer; font-size: 12px; }
+    .toolbar button.sec { background: #fff; color: #111827; border-color: #d1d5db; }
+    .sheet { max-width: 920px; margin: 0 auto; background: #fff; padding: 22px 26px; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1a5c1a; padding-bottom: 10px; margin-bottom: 14px; gap: 12px; }
+    .hdr-title { font-family: 'Bebas Neue', sans-serif; font-size: 24pt; letter-spacing: 1px; color: #1a5c1a; line-height: 1; }
+    .hdr-meta { font-size: 9pt; color: #4b5563; margin-top: 4px; }
+    .status-badge { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 999px; font-size: 8.5pt; font-weight: 800; letter-spacing: .5px; }
+    .score-banner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px; margin-bottom: 14px; }
+    .sb-team { font-size: 13pt; font-weight: 800; }
+    .sb-team.away { text-align: right; }
+    .sb-score { font-family: 'Bebas Neue', sans-serif; font-size: 26pt; background: #1a5c1a; color: #fff; padding: 4px 18px; border-radius: 6px; letter-spacing: 2px; }
+    .meta-strip { display: flex; flex-wrap: wrap; gap: 14px; font-size: 9pt; color: #374151; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 7px 12px; margin-bottom: 14px; }
+    .lineups-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .team-col { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; }
+    .team-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 8px; }
+    .team-tag { font-size: 7.5pt; font-weight: 800; color: #6b7280; letter-spacing: .8px; text-transform: uppercase; }
+    .team-name { font-size: 11.5pt; font-weight: 800; color: #111827; }
+    .formation-pill { font-size: 8.5pt; font-weight: 700; background: #eef2ff; color: #3730a3; padding: 3px 8px; border-radius: 4px; }
+    .sub-head { font-size: 8.5pt; font-weight: 800; text-transform: uppercase; color: #1a5c1a; margin: 8px 0 4px; letter-spacing: .5px; }
+    .sheet-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 6px; }
+    .sheet-table th, .sheet-table td { border: 1px solid #e5e7eb; padding: 4px 6px; text-align: left; }
+    .sheet-table th { background: #f3f4f6; font-weight: 700; color: #374151; font-size: 8pt; }
+    .sheet-table td.num { width: 32px; text-align: center; font-weight: 700; color: #374151; }
+    .sheet-table td.pos { width: 42px; text-align: center; color: #4b5563; }
+    .sheet-table td.ev { font-size: 8pt; white-space: nowrap; }
+    .sheet-table td.empty { text-align: center; color: #9ca3af; font-style: italic; padding: 8px; }
+    .staff-line { font-size: 8.5pt; color: #374151; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e5e7eb; }
+    .section-title { font-size: 10pt; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: #1a5c1a; margin: 10px 0 6px; border-bottom: 1.5px solid #e5e7eb; padding-bottom: 4px; }
+    .signoff { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; padding-top: 14px; border-top: 2px solid #e5e7eb; }
+    .sig-box { border: 1px dashed #cbd5e1; border-radius: 6px; padding: 10px; min-height: 54px; font-size: 8pt; color: #6b7280; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .toolbar { display: none; }
+      .sheet { border: none; box-shadow: none; padding: 0; max-width: 100%; }
+    }
+    @media (max-width: 720px) { .lineups-grid, .signoff { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="sec" onclick="window.close()">Close</button>
+    <button onclick="window.print()">🖨️ Print / Save PDF</button>
+  </div>
+  <div class="sheet">
+    <div class="hdr">
+      <div>
+        <div class="hdr-title">OFFICIAL MATCH SHEET</div>
+        <div class="hdr-meta">${esc(tourney?.name || 'Standalone Match')}${m.date ? ' · 📅 ' + esc(m.date) : ''}${m.time ? ' · ⏰ ' + esc(m.time) : ''}${m.venue ? ' · 📍 ' + esc(m.venue) : ''}</div>
+      </div>
+      <div class="status-badge">${esc(statusText)}</div>
+    </div>
+
+    <div class="score-banner">
+      <div class="sb-team">${esc(home.name || 'Home Team')}</div>
+      <div class="sb-score">${esc(hScore)} - ${esc(aScore)}</div>
+      <div class="sb-team away">${esc(away.name || 'Away Team')}</div>
+    </div>
+
+    <div class="meta-strip">
+      <span><strong>Match ID:</strong> ${esc(m.id)}</span>
+      <span><strong>Clock:</strong> ${esc(formatMatchClockDisplay(getMatchElapsedSeconds(m)))} (${esc(formatMatchPeriodLabel(m))})</span>
+      <span><strong>1H Extra Time:</strong> +${stoppage1}'</span>
+      <span><strong>2H Extra Time:</strong> +${stoppage2}'</span>
+      ${m.referee ? `<span><strong>Referee:</strong> ${esc(m.referee)}</span>` : ''}
+    </div>
+
+    <div class="lineups-grid">
+      ${renderTeamBlock(home, 'HOME TEAM', 'home')}
+      ${renderTeamBlock(away, 'AWAY TEAM', 'away')}
+    </div>
+
+    <div class="section-title">Match Events Timeline (${events.length})</div>
+    <table class="sheet-table">
+      <thead><tr><th>Min</th><th>Team</th><th>Event</th><th>Player</th><th>Details / Notes</th></tr></thead>
+      <tbody>${eventRows}</tbody>
+    </table>
+
+    <div class="signoff">
+      <div class="sig-box"><strong>Home Captain / Manager</strong><br><br>Signature: ___________________</div>
+      <div class="sig-box"><strong>Away Captain / Manager</strong><br><br>Signature: ___________________</div>
+      <div class="sig-box"><strong>Match Referee</strong><br><br>Signature: ___________________</div>
+    </div>
+  </div>
+</body>
+</html>`);
+  w.document.close();
+}
+window.openOfficialMatchSheet = openOfficialMatchSheet;
 
 function shareMatchReportWhatsApp() {
   if (!curMatch) return;
@@ -13123,9 +13382,8 @@ function openAddEventModal(presetTeam, presetType, presetPlayerId, presetPlayerN
 
   const typeSel = $('mev-type'); if (typeSel) typeSel.value = mevType;
 
-  // Auto-prefill minute with live match minute if available
-  const sec = getMatchElapsedSeconds(match);
-  const curMin = sec > 0 ? Math.max(1, Math.floor(sec / 60) + (sec % 60 > 0 ? 1 : 0)) : '';
+  // Auto-prefill minute with live match minute (supports 45+3 / 90+2)
+  const curMin = formatLiveClockEventMinute(match);
   const minInp = $('mev-minute'); if (minInp) minInp.value = curMin;
 
   const noteInp = $('mev-note'); if (noteInp) noteInp.value = '';
@@ -13379,7 +13637,7 @@ async function saveMatchEvent() {
     playerName = found ? found.name : pVal;
   }
 
-  const minute = minInp?.value ? parseInt(minInp.value) : null;
+  const minute = normalizeEventMinuteInput(minInp?.value);
   const relatedPlayerId = relSel?.value || null;
   const note = String(noteInp?.value || '').trim();
 
@@ -13977,7 +14235,7 @@ async function deleteMatchEvent(eventId) {
     } catch (e) { }
 
     const teamId = payload.teamId || '';
-    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=77.0`, '_blank');
+    window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=78.0`, '_blank');
   }
   window.openMatchFormationVisualizer = openMatchFormationVisualizer;
 
@@ -14407,11 +14665,7 @@ async function deleteMatchEvent(eventId) {
     if (!feedEl || !curLiveMatch) return;
 
     const m = curLiveMatch;
-    const events = [...(m.events || [])].sort((a, b) => {
-      const minA = a.minute != null ? a.minute : 999;
-      const minB = b.minute != null ? b.minute : 999;
-      return minA - minB;
-    });
+    const events = [...(m.events || [])].sort((a, b) => parseEventMinuteSortValue(a.minute) - parseEventMinuteSortValue(b.minute));
 
     if (!events.length) {
       feedEl.innerHTML = `
