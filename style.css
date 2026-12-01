@@ -1,13 +1,15 @@
 :root {
-  --g: #1a5c1a;
-  --gd: rgba(26, 92, 26, .1);
+  --g: #173f35;
+  --gd: rgba(23, 63, 53, .1);
+  --gold: #d7a74d;
+  --gold-soft: #f7efd9;
   --bg: #F5F1E6;
   --dk: #F5F1E6;
-  --card: #FCFAF6;
-  --card2: #ECE6D8;
-  --bd: #D5CDC0;
-  --tx: #142416;
-  --mt: #516A54;
+  --card: #fffefa;
+  --card2: #ECE5D3;
+  --bd: #dfe5dc;
+  --tx: #142420;
+  --mt: #4a5b52;
   --red: #c0392b;
 }
 

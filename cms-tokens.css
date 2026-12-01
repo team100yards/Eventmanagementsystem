@@ -3,46 +3,46 @@
  * Unified Design Tokens (Material 3 & Pro Tactical Sports Palette)
  */
 :root {
-  /* Surface Elevation Scale */
-  --cms-surface-0: #060911;
-  --cms-surface-1: #0c121e;
-  --cms-surface-2: #131b2c;
-  --cms-surface-3: #1a253c;
-  --cms-surface-glass: rgba(12, 18, 30, 0.88);
-  --cms-surface-glass-heavy: rgba(8, 12, 20, 0.96);
+  /* Surface Elevation Scale (100 Yards Light Cream + Forest Green + Gold) */
+  --cms-surface-0: #F5F1E6;
+  --cms-surface-1: #fffefa;
+  --cms-surface-2: #ECE5D3;
+  --cms-surface-3: #e3dac3;
+  --cms-surface-glass: rgba(255, 254, 250, 0.92);
+  --cms-surface-glass-heavy: rgba(245, 241, 230, 0.96);
 
-  /* Tactical Accents */
-  --cms-accent-green: #00e676;
-  --cms-accent-green-glow: rgba(0, 230, 118, 0.35);
-  --cms-accent-green-dim: rgba(0, 230, 118, 0.12);
+  /* Brand & Tactical Accents */
+  --cms-accent-green: #173f35;
+  --cms-accent-green-glow: rgba(23, 63, 53, 0.22);
+  --cms-accent-green-dim: rgba(23, 63, 53, 0.10);
   
-  --cms-accent-cyan: #00f0ff;
-  --cms-accent-cyan-glow: rgba(0, 240, 255, 0.35);
-  --cms-accent-cyan-dim: rgba(0, 240, 255, 0.12);
+  --cms-accent-cyan: #d7a74d;
+  --cms-accent-cyan-glow: rgba(215, 167, 77, 0.30);
+  --cms-accent-cyan-dim: rgba(215, 167, 77, 0.14);
 
-  --cms-accent-blue: #00b0ff;
-  --cms-accent-blue-dim: rgba(0, 176, 255, 0.12);
+  --cms-accent-blue: #1F3D2B;
+  --cms-accent-blue-dim: rgba(31, 61, 43, 0.12);
 
-  --cms-accent-amber: #ffab00;
-  --cms-accent-amber-dim: rgba(255, 171, 0, 0.12);
+  --cms-accent-amber: #d7a74d;
+  --cms-accent-amber-dim: rgba(215, 167, 77, 0.16);
 
-  --cms-accent-rose: #ff3b5c;
-  --cms-accent-rose-dim: rgba(255, 59, 92, 0.14);
+  --cms-accent-rose: #c0392b;
+  --cms-accent-rose-dim: rgba(192, 57, 43, 0.12);
 
-  --cms-accent-purple: #c77dff;
-  --cms-accent-purple-dim: rgba(199, 125, 255, 0.12);
+  --cms-accent-purple: #6b4c9a;
+  --cms-accent-purple-dim: rgba(107, 76, 154, 0.12);
 
   /* Typography Colors */
-  --cms-text-primary: #f8fafc;
-  --cms-text-secondary: #94a3b8;
-  --cms-text-tertiary: #64748b;
-  --cms-text-dim: #475569;
+  --cms-text-primary: #142420;
+  --cms-text-secondary: #4a5b52;
+  --cms-text-tertiary: #62766a;
+  --cms-text-dim: #7b8c82;
 
   /* Borders & Dividers */
-  --cms-border-subtle: rgba(255, 255, 255, 0.08);
-  --cms-border-medium: rgba(255, 255, 255, 0.14);
-  --cms-border-accent: rgba(0, 230, 118, 0.4);
-  --cms-border-cyan: rgba(0, 240, 255, 0.4);
+  --cms-border-subtle: rgba(23, 63, 53, 0.10);
+  --cms-border-medium: rgba(23, 63, 53, 0.18);
+  --cms-border-accent: rgba(23, 63, 53, 0.38);
+  --cms-border-cyan: rgba(215, 167, 77, 0.55);
 
   /* Standard Border Radii */
   --cms-radius-xs: 4px;

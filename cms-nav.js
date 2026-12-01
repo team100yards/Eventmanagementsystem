@@ -536,10 +536,10 @@
             <!-- Header -->
             <div class="cms-copyright-header">
               <div style="display:flex;align-items:center;gap:12px;">
-                <div class="cms-copyright-badge-icon">📜</div>
+                <div class="cms-copyright-badge-icon">🛡️</div>
                 <div>
                   <div id="cms-copyright-title" class="cms-copyright-title">COPYRIGHT &amp; LEGAL NOTICE</div>
-                  <div class="cms-copyright-sub">100 Yards &bull; Football Coach &amp; Squad Management System</div>
+                  <div class="cms-copyright-sub">🛡️ 100 YARDS SUITE - BUILT BY COACHES, FOR COACHES</div>
                 </div>
               </div>
               <button type="button" class="cms-copyright-close-btn" onclick="CMSNav.closeCopyrightModal()" aria-label="Close" title="Close dialog">✕</button>
@@ -553,54 +553,47 @@
                 <div>
                   <div class="cms-copyright-hero-headline">&copy; 2026 100 Yards. All Rights Reserved.</div>
                   <div class="cms-copyright-hero-text">
-                    This software application, proprietary codebase, interactive tactical engines, user interface design, and related digital assets are protected by international copyright laws, trade secret legislation, and intellectual property conventions.
+                    The 100 Yards Suite—including all software applications, proprietary codebases, interactive tactical engines, training programs, user interface designs, and digital assets—is protected by international copyright laws, trade secret legislation, and intellectual property conventions.
                   </div>
                 </div>
               </div>
 
-              <!-- Protected Modules Grid -->
-              <div class="cms-copyright-sec-title">PROTECTED SUITE MODULES &amp; ARCHITECTURE</div>
+              <!-- Protected Suite Products Grid -->
+              <div class="cms-copyright-sec-title">100 YARDS SUITE — PROTECTED PRODUCTS</div>
               <div class="cms-copyright-modules-grid">
                 <div class="cms-copyright-mod-item">
                   <span class="mod-icon">🏟️</span>
                   <div>
-                    <strong>Squad &amp; Club Management</strong>
-                    <span>Multi-team roster modeling, player registries &amp; self-serve onboarding</span>
+                    <strong>Coach Management System</strong>
+                    <span>Squads, tactical video analysis, player tracking &amp; session planning</span>
                   </div>
                 </div>
                 <div class="cms-copyright-mod-item">
-                  <span class="mod-icon">🧩</span>
+                  <span class="mod-icon">🏆</span>
                   <div>
-                    <strong>Tactical Formation Visualizer</strong>
-                    <span>Interactive 2D pitch board, tactical coordinate engine &amp; unit shifts</span>
+                    <strong>Event Management System</strong>
+                    <span>Tournaments, fixture calendars, live match center &amp; public scoring</span>
                   </div>
                 </div>
                 <div class="cms-copyright-mod-item">
-                  <span class="mod-icon">📹</span>
+                  <span class="mod-icon">⏱️</span>
                   <div>
-                    <strong>Tactical Video Analyzer</strong>
-                    <span>Frame-accurate telestration, spotlight beams, 3D discs &amp; player halos</span>
+                    <strong>Pitch-Side App</strong>
+                    <span>Pre-season conditioning, speed &amp; strength drills, and live training cards</span>
                   </div>
                 </div>
                 <div class="cms-copyright-mod-item">
-                  <span class="mod-icon">✂️</span>
+                  <span class="mod-icon">💪</span>
                   <div>
-                    <strong>Match Video Clipper</strong>
-                    <span>Hardware-accelerated MP4 trimming, clip sequence hub &amp; reels</span>
+                    <strong>TYB (TrackYourBody)</strong>
+                    <span>Personal fitness, nutrition &amp; body measurement notebook</span>
                   </div>
                 </div>
                 <div class="cms-copyright-mod-item">
-                  <span class="mod-icon">🎯</span>
+                  <span class="mod-icon">🌐</span>
                   <div>
-                    <strong>Player Tracking System</strong>
-                    <span>Tactical vision algorithms, speed/radar telemetry &amp; 3D perspective mapping</span>
-                  </div>
-                </div>
-                <div class="cms-copyright-mod-item">
-                  <span class="mod-icon">📋</span>
-                  <div>
-                    <strong>Session &amp; Drill Planner</strong>
-                    <span>Periodization drill library, training timelines &amp; A4 PDF sheet generators</span>
+                    <strong>100 Yards Web Platform</strong>
+                    <span>Community hub, academy resources &amp; official suite portal</span>
                   </div>
                 </div>
               </div>
@@ -608,29 +601,29 @@
               <!-- Legal Restrictions -->
               <div class="cms-copyright-sec-title">INTELLECTUAL PROPERTY &amp; USAGE RESTRICTIONS</div>
               <div class="cms-copyright-legal-box">
-                <p><strong>1. Ownership:</strong> All copyright, title, patents, trademarks, and intellectual property rights in and to the Event Management System (EMS) software and all copies thereof are owned exclusively by <strong>100 Yards</strong>.</p>
-                <p><strong>2. Restrictions:</strong> You may not, directly or indirectly, reverse-engineer, decompile, disassemble, modify, create derivative works of, decrypt, or attempt to extract the source code or algorithms of this suite.</p>
-                <p><strong>3. Unauthorized Distribution:</strong> Sublicensing, renting, leasing, distributing, broadcasting, framing, or commercially reselling access to any module of this application without explicit written license from 100 Yards is strictly prohibited.</p>
-                <p><strong>4. Trademarks:</strong> "100 Yards", the 100 Yards emblem, and "Event Management System" are registered or common-law trademarks of 100 Yards.</p>
+                <p><strong>1. Ownership:</strong> All copyright, title, patents, trademarks, and intellectual property rights in and to the <strong>100 Yards Suite</strong> and all related applications and copies thereof are owned exclusively by <strong>100 Yards</strong>.</p>
+                <p><strong>2. Restrictions:</strong> You may not, directly or indirectly, reverse-engineer, decompile, disassemble, modify, create derivative works of, decrypt, or attempt to extract the source code or algorithms of any application in this suite.</p>
+                <p><strong>3. Unauthorized Distribution:</strong> Sublicensing, renting, leasing, distributing, broadcasting, framing, or commercially reselling access to any product or module of the 100 Yards Suite without explicit written license from 100 Yards is strictly prohibited.</p>
+                <p><strong>4. Trademarks:</strong> &ldquo;100 Yards&rdquo;, &ldquo;100 Yards Suite&rdquo;, and the 100 Yards emblem are registered or common-law trademarks of <strong>100 Yards</strong>.</p>
               </div>
 
               <!-- Metadata Box -->
               <div class="cms-copyright-meta-grid">
                 <div class="cms-copyright-meta-item">
-                  <span class="meta-label">Software Release</span>
-                  <span class="meta-val">CMS GA Edition v2026.11</span>
+                  <span class="meta-label">Suite</span>
+                  <span class="meta-val">100 Yards Suite</span>
                 </div>
                 <div class="cms-copyright-meta-item">
                   <span class="meta-label">Publisher</span>
-                  <span class="meta-val">100 Yards Digital Sports</span>
+                  <span class="meta-val">100 Yards</span>
                 </div>
                 <div class="cms-copyright-meta-item">
                   <span class="meta-label">Licensing Status</span>
-                  <span class="meta-val" style="color:#00e676;font-weight:700;">✓ Registered &amp; Protected</span>
+                  <span class="meta-val" style="color:#173f35;font-weight:800;">✓ Registered &amp; Protected</span>
                 </div>
                 <div class="cms-copyright-meta-item">
-                  <span class="meta-label">Legal &amp; Inquiries</span>
-                  <span class="meta-val">legal@100yards.com</span>
+                  <span class="meta-label">Contact &amp; Legal</span>
+                  <span class="meta-val"><a href="mailto:team100yards@gmail.com" style="color:#173f35;text-decoration:underline;">team100yards@gmail.com</a></span>
                 </div>
               </div>
             </div>

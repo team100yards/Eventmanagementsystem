@@ -706,11 +706,16 @@
         const urlSide = urlParams.get('side');
         const urlTeamId = urlParams.get('teamId');
         const urlMatchId = urlParams.get('matchId');
+        const matchStorageKey = (urlSide && urlMatchId) ? `ems_match_formation_${urlMatchId}_${urlSide}` : null;
 
         const handleMessage = (e) => {
           const data = e.data;
           if (!data || typeof data !== "object") return;
-          if (data.type === "ff-sync") applySyncPayload(data);
+          if (data.type === "ff-sync") {
+            if (urlSide && data.matchSide && data.matchSide !== urlSide) return;
+            if (urlSide && !data.matchSide && urlTeamId && data.teamId && data.teamId !== urlTeamId) return;
+            applySyncPayload(data);
+          }
           if (data.type === "ff-chat-sync" && typeof data.isCoach === "boolean") {
             setIsCoach(data.isCoach);
           }
@@ -718,11 +723,11 @@
         window.addEventListener("message", handleMessage);
         // First load cached team formation from localStorage if available
         try {
-          const cached = localStorage.getItem('ems_active_formation_payload');
+          const cached = (matchStorageKey ? localStorage.getItem(matchStorageKey) : null) || localStorage.getItem('ems_active_formation_payload');
           if (cached) {
             const parsed = JSON.parse(cached);
             if (parsed && typeof parsed === 'object') {
-              if (!urlSide || parsed.matchSide === urlSide || parsed.teamId === urlTeamId) {
+              if (!urlSide || (parsed.matchSide === urlSide && (!urlMatchId || !parsed.matchId || parsed.matchId === urlMatchId))) {
                 applySyncPayload(parsed);
               }
             }
@@ -764,6 +769,7 @@
         const urlSide = urlParams.get('side');
         const urlTeamId = urlParams.get('teamId');
         const urlMatchId = urlParams.get('matchId');
+        const matchStorageKey = (urlSide && urlMatchId) ? `ems_match_formation_${urlMatchId}_${urlSide}` : null;
         const resyncMsg = {
           type: "ff-request-sync",
           side: urlSide || undefined,
@@ -779,11 +785,11 @@
           }
         } catch (e) { }
         try {
-          const cached = localStorage.getItem('ems_active_formation_payload');
+          const cached = (matchStorageKey ? localStorage.getItem(matchStorageKey) : null) || localStorage.getItem('ems_active_formation_payload');
           if (cached) {
             const parsed = JSON.parse(cached);
             if (parsed && typeof parsed === 'object') {
-              if (!urlSide || parsed.matchSide === urlSide || parsed.teamId === urlTeamId) {
+              if (!urlSide || (parsed.matchSide === urlSide && (!urlMatchId || !parsed.matchId || parsed.matchId === urlMatchId))) {
                 applySyncPayload(parsed);
               }
             }
@@ -940,19 +946,26 @@
         setDraggedBenchId(null);
 
         try {
+          const urlParams = new URLSearchParams(window.location.search);
+          const urlSide = urlParams.get('side');
+          const urlMatchId = urlParams.get('matchId');
+          const matchStorageKey = (urlSide && urlMatchId) ? `ems_match_formation_${urlMatchId}_${urlSide}` : null;
           const payload = {
             formation: formationKey,
             starters: newStarters,
             subs: newSubs,
             customPos,
-            ballPos
+            ballPos,
+            matchSide: urlSide || undefined,
+            matchId: urlMatchId || undefined
           };
-          localStorage.setItem('ems_active_formation_payload', JSON.stringify(payload));
+          localStorage.setItem(matchStorageKey || 'ems_active_formation_payload', JSON.stringify(payload));
+          const msg = { type: "ff-lineup-updated", starters: newStarters, subs: newSubs, side: urlSide || undefined, matchId: urlMatchId || undefined };
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "ff-lineup-updated", starters: newStarters, subs: newSubs }, "*");
+            window.parent.postMessage(msg, "*");
           }
           if (window.opener && !window.opener.closed) {
-            window.opener.postMessage({ type: "ff-lineup-updated", starters: newStarters, subs: newSubs }, "*");
+            window.opener.postMessage(msg, "*");
           }
         } catch (e) { }
       };
