@@ -14,7 +14,6 @@ const RECAPTCHA_ENTERPRISE_SITE_KEY = '6LcPjRYuAAAAAFkXkckUF7ftLo6uojngdCm0OtY7'
 const CANDIDATE_MODELS = [
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
   'gemini-2.5-pro'
 ];
 let activeModelName = CANDIDATE_MODELS[0];

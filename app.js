@@ -9977,8 +9977,12 @@ function explainRosterPhotoError(error) {
   if (/dynamically imported module|firebase ai logic.*(?:failed to load|has not started loading|could not download)/i.test(message)) {
     return `${describeFirebaseAiLoadFailure(error)} You can still create the match by importing a roster CSV or typing the names below.`;
   }
+  if (/high demand|spikes in demand|overloaded|\b503\b|\b500\b/i.test(message)) {
+    return 'Google AI is currently experiencing high demand. Please try again in a few moments. You can still create the match with a roster CSV or by typing the names below.';
+  }
   if (/load failed|fetch|network/i.test(message)) {
-    return 'Firebase AI Logic could not connect. Check your internet connection and try the photo again, or use a roster CSV or type the names below.';
+    const codeHint = message.match(/\b(400|401|403|404|429|500|502|503|504)\b/)?.[1];
+    return `Firebase AI Logic could not connect${codeHint ? ' (HTTP ' + codeHint + ')' : ''}. Check your internet connection and try the photo again, or use a roster CSV or type the names below.`;
   }
   return `${message || 'Gemini could not read the photo.'} You can still create the match with a roster CSV or by typing the names below.`;
 }
@@ -10141,7 +10145,7 @@ async function requestRosterPhotoExtraction(prompt, image, schema, side) {
           responseMimeType: 'application/json',
           responseSchema: schema,
           thinkingConfig: { thinkingBudget: 0 },
-          preferredModels: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+          preferredModels: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro'],
           maxAttemptsPerModel: 2
         });
         return parseGeminiJsonObject(responseText);
