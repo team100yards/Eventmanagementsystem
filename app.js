@@ -2142,6 +2142,7 @@ function goSettings() {
   $('set-sub').value = getBrandSub();
   const err = $('set-branderr');
   if (err) err.style.display = 'none';
+  renderSettingsGeminiKey();
   renderSettingsProfile();
   ss('s-settings');
 }
@@ -10032,6 +10033,39 @@ function clearFreeGeminiApiKey() {
 }
 window.clearFreeGeminiApiKey = clearFreeGeminiApiKey;
 
+function renderSettingsGeminiKey() {
+  const inp = $('set-gemini-api-key');
+  const st = $('set-gemini-key-status');
+  const saved = (localStorage.getItem('ems_gemini_api_key') || '').trim();
+  if (inp) inp.value = saved;
+  if (st) {
+    if (saved) {
+      st.style.color = '#1a5c1a';
+      st.textContent = '✅ Free Google AI Studio API key is saved in this browser.';
+    } else {
+      st.style.color = 'var(--mt)';
+      st.textContent = 'No custom API key saved. Using Firebase AI Logic default.';
+    }
+  }
+}
+
+function saveFreeGeminiApiKeyFromSettings() {
+  const val = String($('set-gemini-api-key')?.value || '').trim();
+  if (!val) {
+    alert('Please paste your Google AI Studio API key (starts with AIza...) or click Clear.');
+    return;
+  }
+  try { localStorage.setItem('ems_gemini_api_key', val); } catch (e) { }
+  renderSettingsGeminiKey();
+}
+window.saveFreeGeminiApiKeyFromSettings = saveFreeGeminiApiKeyFromSettings;
+
+function clearFreeGeminiApiKeyFromSettings() {
+  try { localStorage.removeItem('ems_gemini_api_key'); } catch (e) { }
+  renderSettingsGeminiKey();
+}
+window.clearFreeGeminiApiKeyFromSettings = clearFreeGeminiApiKeyFromSettings;
+
 function closeGeminiSettings() {
   closeM('m-gemini-settings');
 }
@@ -10283,179 +10317,62 @@ async function handleMatchOpponentRosterCSV(side, input) {
   }
 }
 
-function parseRawRosterTextToEntries(rawText) {
-  const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  let curSection = 'Unknown';
-  const posRegex = /\b(GK|RB|LB|CB|RWB|LWB|CDM|CM|CAM|RM|LM|RW|LW|CF|ST|DF|MF|FW|FWD|MID|DEF|GOALKEEPER|DEFENDER|MIDFIELDER|FORWARD|STRIKER)\b/i;
-  const entries = [];
-  for (const rawLine of lines) {
-    if (/^(starting\s*xi|starters?|first\s*team|playing\s*xi)\b/i.test(rawLine)) { curSection = 'Starter'; continue; }
-    if (/^(substitutes?|subs?|bench|reserves?|game\s*changers?)\b/i.test(rawLine)) { curSection = 'Bench'; continue; }
-    if (/^(staff|coach|coaches|management|officials?)\b/i.test(rawLine)) { curSection = 'Staff'; continue; }
-    if (/^(name\s*[,|\t]|jersey\s*[,|\t]|no\.?\s+name)/i.test(rawLine)) continue;
-
-    let line = rawLine.replace(/^[-•*▪︎➤]+\s*/, '').trim();
-    let section = curSection;
-    if (/\b(bench|sub|substitute)\b/i.test(line)) {
-      section = 'Bench';
-      line = line.replace(/\b(bench|sub|substitute)\b/ig, ' ');
-    } else if (/\b(starter|starting)\b/i.test(line)) {
-      section = 'Starter';
-      line = line.replace(/\b(starter|starting)\b/ig, ' ');
-    } else if (/\b(coach|manager|physio|staff)\b/i.test(line)) {
-      section = 'Staff';
-    }
-
-    let position = '';
-    const posMatch = line.match(posRegex);
-    if (posMatch) {
-      const norm = posCode(posMatch[1]);
-      position = DPOS.includes(norm) ? norm : posMatch[1].toUpperCase();
-      line = line.replace(posMatch[0], ' ');
-    }
-
-    let jersey = '';
-    const leadNum = line.match(/^#?(\d{1,2})[\.\)\-:\s]+(.+)$/);
-    if (leadNum) {
-      jersey = leadNum[1];
-      line = leadNum[2];
-    } else {
-      const trailNum = line.match(/^(.+?)[\s\-|,#]+#?(\d{1,2})$/);
-      if (trailNum) {
-        line = trailNum[1];
-        jersey = trailNum[2];
-      }
-    }
-
-    const name = line.replace(/[|()[\],]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-    if (name && /[a-z]/i.test(name) && name.length >= 2) {
-      entries.push({ name, position, jersey, section });
-    }
-  }
-  return entries;
-}
-
-function formatPastedOpponentRoster(side) {
-  const roster = $(`cm-${side}-roster-text`);
-  if (!roster) return;
-  const raw = String(roster.value || '').trim();
-  if (!raw) {
-    setMatchOpponentRosterStatus(side, 'Paste a team list into the box below first, then click Format Pasted List.');
-    return;
-  }
-  const entries = parseRawRosterTextToEntries(raw);
-  if (!entries.length) {
-    setMatchOpponentRosterStatus(side, 'Could not find player names in the pasted text. Try one player per line (e.g. 7 Aman ST).');
-    return;
-  }
-  roster.value = formatOpponentRoster(entries);
-  setMatchOpponentRosterStatus(side, `✅ ${entries.length} players formatted cleanly from pasted text. Review before creating match.`);
-}
-window.formatPastedOpponentRoster = formatPastedOpponentRoster;
-
-let _tesseractLoaderPromise = null;
-function loadTesseractScript() {
-  if (window.Tesseract) return Promise.resolve(window.Tesseract);
-  if (_tesseractLoaderPromise) return _tesseractLoaderPromise;
-  _tesseractLoaderPromise = new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-    s.async = true;
-    s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract failed to initialize.'));
-    s.onerror = () => reject(new Error('Could not download built-in OCR library.'));
-    document.head.appendChild(s);
-  });
-  return _tesseractLoaderPromise;
-}
-
-async function extractRosterWithTesseractFallback(image, side) {
-  setMatchOpponentRosterStatus(side, 'Google AI busy — switching to free built-in photo reader…');
-  const Tesseract = await loadTesseractScript();
-  const dataUrl = `data:${image.mimeType};base64,${image.data}`;
-  const res = await Tesseract.recognize(dataUrl, 'eng', {
-    logger: m => {
-      if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
-        const pct = Math.round(m.progress * 100);
-        setMatchOpponentRosterStatus(side, `Reading photo with built-in free reader… ${pct}%`);
-      }
-    }
-  });
-  const text = String(res?.data?.text || '');
-  return parseRawRosterTextToEntries(text);
-}
-
 async function handleMatchOpponentRosterImage(side, input) {
   const file = input?.files?.[0];
   if (!file) return;
   cmOpponentRosterBusy[side] = true;
   try {
+    const hasDirectKey = !!(localStorage.getItem('ems_gemini_api_key') || '').trim();
+    if (!hasDirectKey && !appCheck) {
+      setMatchOpponentRosterStatus(side, 'Gemini photo reading needs a Google AI Studio API key in App Settings (or Firebase App Check). You can still import a roster CSV or type the names below.');
+      return;
+    }
     setMatchOpponentRosterStatus(side, 'Preparing and compressing the roster photo…');
     const image = await compressRosterPhotoForGemini(file);
-    const hasDirectKey = !!(localStorage.getItem('ems_gemini_api_key') || '').trim();
-    let entries = [];
-    let lowConfidence = 0;
-    let usedFallbackOcr = false;
-
-    if (hasDirectKey || appCheck) {
-      try {
-        setMatchOpponentRosterStatus(side, 'Reading names, jersey numbers, and positions with Gemini…');
-        const prompt = `Read this football/soccer team roster sheet and extract each clearly listed player and staff member. Carefully inspect the image, including columns, headings, handwritten entries, and jersey numbers. Preserve names as printed. Capture a jersey number only when it is clearly shown beside that person; do not guess a number. Capture a position only when the document explicitly gives one; normalize recognizable positions to GK, RB, LB, CB, RWB, LWB, CDM, CM, CAM, RM, LM, RW, LW, CF, or ST. If a number or position is absent or unclear, return an empty string. Assign Starter, Bench, or Staff only when supported by a section heading or clear label; otherwise use Unknown. Do not include referees, opponents, or unrelated notes. Mark confidence low if the spelling, number, or position is hard to read. Return only the requested JSON.`;
-        const schema = {
-          type: 'OBJECT',
-          properties: {
-            players: {
-              type: 'ARRAY', items: {
-                type: 'OBJECT',
-                properties: {
-                  name: { type: 'STRING', description: 'Player or staff name exactly as printed.' },
-                  number: { type: 'STRING', description: 'Clearly printed jersey number, or empty string.' },
-                  position: { type: 'STRING', description: 'Explicitly printed football position abbreviation, or empty string.' },
-                  section: { type: 'STRING', enum: ['Starter', 'Bench', 'Staff', 'Unknown'] },
-                  confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] }
-                },
-                required: ['name', 'number', 'position', 'section', 'confidence']
-              }
-            }
-          },
-          required: ['players']
-        };
-        const parsed = await requestRosterPhotoExtraction(prompt, image, schema, side);
-        const sourcePlayers = Array.isArray(parsed?.players) ? parsed.players : [];
-        const aiEntries = sourcePlayers.map(player => {
-          const name = String(player?.name || '').trim();
-          const rawPosition = String(player?.position || '').trim();
-          const normalizedPosition = posCode(rawPosition);
-          const position = DPOS.includes(normalizedPosition) ? normalizedPosition : rawPosition;
-          const number = String(player?.number ?? '').trim();
-          const section = String(player?.section || 'Unknown').trim();
-          const confidence = String(player?.confidence || 'medium').toLowerCase();
-          return { name, position, jersey: number, section, confidence };
-        }).filter(player => player.name && /[a-z]/i.test(player.name));
-        entries = aiEntries.map(({ confidence, ...player }) => player);
-        lowConfidence = aiEntries.filter(player => player.confidence === 'low').length;
-      } catch (aiErr) {
-        console.warn('Gemini roster extraction unavailable, using built-in OCR fallback:', aiErr);
-        entries = await extractRosterWithTesseractFallback(image, side);
-        usedFallbackOcr = true;
-      }
-    } else {
-      entries = await extractRosterWithTesseractFallback(image, side);
-      usedFallbackOcr = true;
-    }
-
+    setMatchOpponentRosterStatus(side, 'Reading names, jersey numbers, and positions with Gemini…');
+    const prompt = `Read this football/soccer team roster sheet and extract each clearly listed player and staff member. Carefully inspect the image, including columns, headings, handwritten entries, and jersey numbers. Preserve names as printed. Capture a jersey number only when it is clearly shown beside that person; do not guess a number. Capture a position only when the document explicitly gives one; normalize recognizable positions to GK, RB, LB, CB, RWB, LWB, CDM, CM, CAM, RM, LM, RW, LW, CF, or ST. If a number or position is absent or unclear, return an empty string. Assign Starter, Bench, or Staff only when supported by a section heading or clear label; otherwise use Unknown. Do not include referees, opponents, or unrelated notes. Mark confidence low if the spelling, number, or position is hard to read. Return only the requested JSON.`;
+    const schema = {
+      type: 'OBJECT',
+      properties: {
+        players: {
+          type: 'ARRAY', items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING', description: 'Player or staff name exactly as printed.' },
+              number: { type: 'STRING', description: 'Clearly printed jersey number, or empty string.' },
+              position: { type: 'STRING', description: 'Explicitly printed football position abbreviation, or empty string.' },
+              section: { type: 'STRING', enum: ['Starter', 'Bench', 'Staff', 'Unknown'] },
+              confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] }
+            },
+            required: ['name', 'number', 'position', 'section', 'confidence']
+          }
+        }
+      },
+      required: ['players']
+    };
+    const parsed = await requestRosterPhotoExtraction(prompt, image, schema, side);
+    const sourcePlayers = Array.isArray(parsed?.players) ? parsed.players : [];
+    const aiEntries = sourcePlayers.map(player => {
+      const name = String(player?.name || '').trim();
+      const rawPosition = String(player?.position || '').trim();
+      const normalizedPosition = posCode(rawPosition);
+      const position = DPOS.includes(normalizedPosition) ? normalizedPosition : rawPosition;
+      const number = String(player?.number ?? '').trim();
+      const section = String(player?.section || 'Unknown').trim();
+      const confidence = String(player?.confidence || 'medium').toLowerCase();
+      return { name, position, jersey: number, section, confidence };
+    }).filter(player => player.name && /[a-z]/i.test(player.name));
+    const entries = aiEntries.map(({ confidence, ...player }) => player);
     const roster = $(`cm-${side}-roster-text`);
     if (entries.length) {
       if (roster) roster.value = formatOpponentRoster(entries);
-      if (usedFallbackOcr) {
-        setMatchOpponentRosterStatus(side, `✅ ${entries.length} entries read with free built-in photo reader. Review names and numbers below before creating the match.`);
-      } else {
-        setMatchOpponentRosterStatus(side, `${entries.length} entries read with Gemini${lowConfidence ? `; ${lowConfidence} need careful checking` : ''}. Review names, positions, and numbers below before creating the match.`);
-      }
+      const lowConfidence = aiEntries.filter(player => player.confidence === 'low').length;
+      setMatchOpponentRosterStatus(side, `${entries.length} entries read with Gemini${lowConfidence ? `; ${lowConfidence} need careful checking` : ''}. Review names, positions, and numbers below before creating the match.`);
     } else {
-      setMatchOpponentRosterStatus(side, 'No clear roster entries found in this photo. Try a closer, sharper photo, upload CSV, or paste the list below.');
+      setMatchOpponentRosterStatus(side, 'Gemini found no clear roster entries. Try a sharper, straight-on photo or upload a CSV roster.');
     }
   } catch (error) {
-    console.error('Roster photo extraction error:', error);
+    console.error('Gemini roster extraction error:', error);
     setMatchOpponentRosterStatus(side, explainRosterPhotoError(error));
   } finally {
     cmOpponentRosterBusy[side] = false;

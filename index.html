@@ -16,11 +16,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
   <style>.screen{display:none;}.screen.active{display:flex;}</style>
-  <link rel="stylesheet" href="style.css?v=89.0">
+  <link rel="stylesheet" href="style.css?v=90.0">
   <link rel="stylesheet" href="cms-tokens.css">
-  <link rel="stylesheet" href="cms-nav.css?v=89.0">
+  <link rel="stylesheet" href="cms-nav.css?v=90.0">
   <script>
-    window.APP_BUILD_VERSION = '89.0';
+    window.APP_BUILD_VERSION = '90.0';
     (function () {
       // Reset stale browser & data caches on every launch/refresh (keeps active login & sound preference)
       try {
@@ -814,7 +814,24 @@
         <p id="adm-pinerr" class="merr"></p>
       </div>
 
-      <!-- ══ 4. COPYRIGHT NOTICE ══ -->
+      <!-- ══ 4. GEMINI AI API KEY ══ -->
+      <div class="adm-settings" id="set-gemini-card">
+        <h3>✨ Gemini AI (Free Google AI Studio API Key)</h3>
+        <p class="desc">Save your free Google AI Studio API key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>) in this browser for Roster Photo reading and Match Report generation.</p>
+        <div class="adm-settings-grid">
+          <div class="field" style="grid-column:1 / -1;">
+            <label for="set-gemini-api-key">Google AI Studio API Key</label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="password" id="set-gemini-api-key" placeholder="AIza..." style="flex:1;min-width:220px;">
+              <button type="button" class="mok" onclick="saveFreeGeminiApiKeyFromSettings()" style="padding:8px 16px;">Save Key</button>
+              <button type="button" class="obtn" onclick="clearFreeGeminiApiKeyFromSettings()" style="padding:8px 14px;">Clear</button>
+            </div>
+            <small id="set-gemini-key-status" style="display:block;margin-top:6px;color:var(--mt);"></small>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ 5. COPYRIGHT NOTICE ══ -->
       <div class="adm-settings" id="set-copyright-card"
         style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
         <div>
@@ -1223,7 +1240,6 @@
                 <h2>Match Report &amp; Notes</h2>
               </div>
               <div class="ms-report-head-actions">
-                <button type="button" class="obtn" onclick="openGeminiSettings()" title="Set free Google AI Studio API Key">🔑 API Key</button>
                 <button type="button" class="obtn" onclick="openMatchMobileSyncModal()">📱 Phone / QR</button>
               </div>
             </div>
@@ -2270,8 +2286,7 @@
           </div>
           <div class="cm-roster-import">
             <div class="cm-roster-heading"><strong>Team Roster</strong><small>Optional · Add players to this
-                match</small><button type="button" class="cm-upload-link" onclick="openGeminiSettings()">🔑 Gemini
-                setup</button></div>
+                match</small></div>
             <input type="file" id="cm-home-roster-csv" accept=".csv,text/csv" hidden
               onchange="handleMatchOpponentRosterCSV('home',this)">
             <input type="file" id="cm-home-roster-image" accept="image/*" hidden
@@ -2285,8 +2300,6 @@
                 onclick="document.getElementById('cm-home-roster-image').click()">🖼️ Upload Photo</button>
               <button type="button" class="cm-upload-btn"
                 onclick="document.getElementById('cm-home-roster-camera').click()">📷 Take Photo</button>
-              <button type="button" class="cm-upload-btn"
-                onclick="formatPastedOpponentRoster('home')">✨ Format Pasted List</button>
               <button type="button" class="cm-upload-link" onclick="downloadOpponentRosterTemplate()">Get CSV
                 template</button>
             </div>
@@ -2332,8 +2345,7 @@
           </div>
           <div class="cm-roster-import">
             <div class="cm-roster-heading"><strong>Team Roster</strong><small>Optional · Add players to this
-                match</small><button type="button" class="cm-upload-link" onclick="openGeminiSettings()">🔑 Gemini
-                setup</button></div>
+                match</small></div>
             <input type="file" id="cm-away-roster-csv" accept=".csv,text/csv" hidden
               onchange="handleMatchOpponentRosterCSV('away',this)">
             <input type="file" id="cm-away-roster-image" accept="image/*" hidden
@@ -2347,8 +2359,6 @@
                 onclick="document.getElementById('cm-away-roster-image').click()">🖼️ Upload Photo</button>
               <button type="button" class="cm-upload-btn"
                 onclick="document.getElementById('cm-away-roster-camera').click()">📷 Take Photo</button>
-              <button type="button" class="cm-upload-btn"
-                onclick="formatPastedOpponentRoster('away')">✨ Format Pasted List</button>
               <button type="button" class="cm-upload-link" onclick="downloadOpponentRosterTemplate()">Get CSV
                 template</button>
             </div>
@@ -2780,7 +2790,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
-  <script src="cms-auth.js?v=89.0"></script>
+  <script src="cms-auth.js?v=90.0"></script>
   <script>
     window.firebaseAiLogicLoadState = 'loading';
     window.firebaseAiLogicReady = new Promise((resolve, reject) => {
@@ -2795,10 +2805,10 @@
     });
     window.firebaseAiLogicReady.catch(() => { });
   </script>
-  <script src="app.js?v=89.0"></script>
-  <script src="cms-nav.js?v=89.0"></script>
+  <script src="app.js?v=90.0"></script>
+  <script src="cms-nav.js?v=90.0"></script>
   <script type="module">
-    import('./firebase-ai-logic.js?v=89.0').catch(error => {
+    import('./firebase-ai-logic.js?v=90.0').catch(error => {
       window.rejectFirebaseAiLogicModule?.(error instanceof Error ? error : new Error(String(error || 'Firebase AI Logic module import failed.')));
     });
   </script>
