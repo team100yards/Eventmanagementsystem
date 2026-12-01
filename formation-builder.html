@@ -4,6 +4,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>Line-Up Builder</title>
 
   <!-- Tailwind (utility classes used throughout the component) -->
@@ -802,7 +805,9 @@
           }
         } catch (e) { }
         try {
-          const cached = (matchStorageKey ? localStorage.getItem(matchStorageKey) : null) || localStorage.getItem('ems_active_formation_payload');
+          const cached = matchStorageKey
+            ? localStorage.getItem(matchStorageKey)
+            : (!urlSide ? localStorage.getItem('ems_active_formation_payload') : null);
           if (cached) {
             const parsed = JSON.parse(cached);
             if (parsed && typeof parsed === 'object') {

@@ -1312,7 +1312,7 @@ window.openLiveMatchDeskDirect = openLiveMatchDeskDirect;
 
 function openFormationBuilderDirect() {
   _lastMatchVisualizerPayload = null;
-  window.open('formation-builder.html?v=83.0', '_blank');
+  window.open('formation-builder.html?v=84.0', '_blank');
 }
 window.openFormationBuilderDirect = openFormationBuilderDirect;
 
@@ -1589,7 +1589,7 @@ function showAdminTab(tab, keepTeam = false) {
     populateAdminFormationTeamSelect();
     const f = $('adm-formation-frame');
     if (f && (!f.src || f.src === 'about:blank' || !f.src.includes('formation-builder.html'))) {
-      f.src = 'formation-builder.html?v=83.0';
+      f.src = 'formation-builder.html?v=84.0';
     } else {
       setTimeout(() => sendAdmFormationSync(), 150);
       setTimeout(() => sendAdmFormationSync(), 450);
@@ -3120,7 +3120,7 @@ function showTab(n) {
   if (n === 'formation') {
     const frame = $('formation-builder-frame');
     if (frame && (!frame.src || frame.src === 'about:blank' || !frame.src.includes('formation-builder.html'))) {
-      frame.src = 'formation-builder.html?v=83.0';
+      frame.src = 'formation-builder.html?v=84.0';
     } else {
       setTimeout(() => sendFormationSync(), 150);
       setTimeout(() => sendFormationSync(), 450);
@@ -5807,7 +5807,7 @@ function openFormationBuilderFullscreen() {
   if (targetTeam) {
     buildFormationSyncPayload(targetTeam);
   }
-  window.open('formation-builder.html?v=83.0', '_blank');
+  window.open('formation-builder.html?v=84.0', '_blank');
 }
 window.openFormationBuilderFullscreen = openFormationBuilderFullscreen;
 
@@ -5878,6 +5878,9 @@ window.addEventListener('message', e => {
       }
       if (_lastMatchVisualizerPayload) {
         e.source.postMessage(Object.assign({ type: 'ff-sync' }, _lastMatchVisualizerPayload), '*');
+        return;
+      }
+      if ($('s-match-sheet')?.classList.contains('active')) {
         return;
       }
       const selId = $('adm-formation-team-select')?.value;
@@ -14306,7 +14309,7 @@ function openMatchFormationVisualizer(side) {
   } catch (e) { }
 
   const teamId = payload.teamId || '';
-  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=83.0`, '_blank');
+  const w = window.open(`formation-builder.html?side=${encodeURIComponent(targetSide)}&teamId=${encodeURIComponent(teamId)}&matchId=${encodeURIComponent(curMatch.id)}&v=84.0`, '_blank');
   if (w) {
     try { w.name = JSON.stringify({ ffMatchPayload: payload }); } catch (e) { }
     try { w.focus(); } catch (e) { }
