@@ -15792,6 +15792,30 @@ function renderLiveTournament() {
 
   enteredTeams.forEach(tm => addTeamToTable(tm.id, tm.name, tm.logo, tm.emoji));
 
+  const stripClubTokens = name => String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(fc|sc|cf|afc|club|football|utd|united|ac)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const levenshteinDist = (a, b) => {
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    const dp = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) {
+      let prev = i - 1;
+      dp[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const tmp = dp[j];
+        dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+        prev = tmp;
+      }
+    }
+    return dp[n];
+  };
+
   const resolveMatchSideRow = sideObj => {
     if (!sideObj) return null;
     if (sideObj.teamId && tableMap[sideObj.teamId]) return tableMap[sideObj.teamId];
@@ -15799,8 +15823,30 @@ function renderLiveTournament() {
     if (teamDoc) return addTeamToTable(teamDoc.id, teamDoc.name, teamDoc.logo, teamDoc.emoji);
     const sideName = String(sideObj.name || '').trim();
     if (sideName) {
-      const byName = Object.values(tableMap).find(r => String(r.name || '').trim().toLowerCase() === sideName.toLowerCase());
-      if (byName) return byName;
+      const existingRows = Object.values(tableMap);
+      const byExact = existingRows.find(r => String(r.name || '').trim().toLowerCase() === sideName.toLowerCase());
+      if (byExact) return byExact;
+
+      // Match unlinked/custom opponent names against entered teams when suffix (FC/SC) or 1-2 char typo differs
+      const sideCore = stripClubTokens(sideName);
+      if (sideCore) {
+        const coreMatches = existingRows.filter(r => stripClubTokens(r.name) === sideCore);
+        if (coreMatches.length === 1) return coreMatches[0];
+
+        if (sideCore.length >= 5) {
+          const scored = existingRows.map(r => {
+            const rCore = stripClubTokens(r.name);
+            if (!rCore || rCore.length < 5) return { row: r, dist: 999, ratio: 1 };
+            const dist = levenshteinDist(sideCore, rCore);
+            const ratio = dist / Math.max(sideCore.length, rCore.length);
+            return { row: r, dist, ratio };
+          }).filter(x => x.dist <= 2 && x.ratio <= 0.25).sort((a, b) => a.dist - b.dist || a.ratio - b.ratio);
+          if (scored.length === 1 || (scored.length > 1 && scored[0].dist < scored[1].dist)) {
+            return scored[0].row;
+          }
+        }
+      }
+
       const extKey = sideObj.teamId || `ext:${sideName.toLowerCase()}`;
       return addTeamToTable(extKey, sideName, sideObj.logo, '⚽');
     }
